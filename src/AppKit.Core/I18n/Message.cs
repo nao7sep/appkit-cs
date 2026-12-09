@@ -78,8 +78,9 @@ public static class QuotedValue
         ArgumentNullException.ThrowIfNull(value);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
 
+        var clean = TextCleanup.SingleLine(value);
         var graphemes = new List<string>();
-        var enumerator = StringInfo.GetTextElementEnumerator(value);
+        var enumerator = StringInfo.GetTextElementEnumerator(clean);
         while (enumerator.MoveNext())
         {
             graphemes.Add(enumerator.GetTextElement());
@@ -87,7 +88,7 @@ public static class QuotedValue
 
         if (graphemes.Count <= limit)
         {
-            return value;
+            return clean;
         }
 
         var headCount = Math.Clamp(prefixGraphemes, 0, limit);

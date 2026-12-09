@@ -266,7 +266,14 @@ public partial class DialogBase : Window
     {
         Result = null;
         _bypassCloseGuard = true;
-        Close();
+        try
+        {
+            Close();
+        }
+        finally
+        {
+            _bypassCloseGuard = false;
+        }
     }
 
     /// <summary>Commits the dialog with <paramref name="tag"/> and closes it cleanly.</summary>
@@ -274,7 +281,14 @@ public partial class DialogBase : Window
     {
         Result = tag;
         _bypassCloseGuard = true;
-        Close();
+        try
+        {
+            Close();
+        }
+        finally
+        {
+            _bypassCloseGuard = false;
+        }
     }
 
     /// <summary>Locks or unlocks dialog controls while an asynchronous commit is in progress.</summary>
@@ -304,7 +318,7 @@ public partial class DialogBase : Window
     /// </summary>
     protected virtual void OnCommitException(Exception exception)
     {
-        Console.Error.WriteLine($"AppKit.DialogBase commit failed: {exception.Message}");
+        Console.Error.WriteLine($"AppKit.DialogBase commit failed: {AppKit.Core.Logging.CredentialMask.Apply(exception.Message)}");
     }
 
     /// <summary>Returns true when <paramref name="tag"/> is a cancel/dismiss button that should route through close guards.</summary>
@@ -359,7 +373,7 @@ public partial class DialogBase : Window
     {
         base.OnClosing(e);
 
-        if (_bypassCloseGuard || SessionEnd.Is(e.CloseReason))
+        if (_bypassCloseGuard || SessionEnd.Is(e))
         {
             return;
         }
@@ -390,7 +404,14 @@ public partial class DialogBase : Window
             // (which blocks window-chrome × and Escape); unsaved drafts still confirm discard.
             if (HasUnsavedChanges)
             {
-                await PromptAndCloseAsync();
+                try
+                {
+                    await PromptAndCloseAsync();
+                }
+                catch (Exception ex)
+                {
+                    OnCommitException(ex);
+                }
             }
             else
             {

@@ -12,18 +12,28 @@ public static class SessionEnd
     /// <summary>Four-character Apple Event attribute keyword <c>'why?'</c> (<c>keyAEQuitReason</c>).</summary>
     internal const uint QuitReasonKeyword = 0x7768793F;
 
-    /// <summary>Returns true when <paramref name="reason"/> represents an OS session shutdown/restart.</summary>
-    public static bool Is(WindowCloseReason reason) =>
-        Is(reason, OperatingSystem.IsMacOS(), MacQuitIsSessionEnd);
+    /// <summary>Returns true when <paramref name="e"/> represents an OS session shutdown/logoff/restart.</summary>
+    public static bool Is(WindowClosingEventArgs e) =>
+        Is(e.CloseReason, e.IsProgrammatic, OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(), MacQuitIsSessionEnd);
 
-    internal static bool Is(WindowCloseReason reason, bool isMacOS, Func<bool> macQuitIsSessionEnd) =>
+    /// <summary>Returns true when <paramref name="reason"/> represents an OS session shutdown/logoff/restart.</summary>
+    public static bool Is(WindowCloseReason reason, bool isProgrammatic = false) =>
+        Is(reason, isProgrammatic, OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(), MacQuitIsSessionEnd);
+
+    internal static bool Is(
+        WindowCloseReason reason,
+        bool isProgrammatic,
+        bool isWindows,
+        bool isMacOS,
+        Func<bool> macQuitIsSessionEnd) =>
         reason switch
         {
             WindowCloseReason.OSShutdown => true,
-            // On macOS, logout/shutdown arrives as ApplicationShutdown carrying the 'why?' Apple Event
-            // attribute. On Windows/Linux, ApplicationShutdown is an app-initiated TryShutdown() and
-            // must NOT bypass busy locks or silently drop unsaved drafts (OS shutdown uses OSShutdown).
-            WindowCloseReason.ApplicationShutdown => isMacOS && macQuitIsSessionEnd(),
+            // On Windows, Avalonia reports logoff (WM_QUERYENDSESSION) as non-programmatic
+            // ApplicationShutdown while app-initiated TryShutdown() is programmatic.
+            // On macOS, logout/shutdown arrives as ApplicationShutdown carrying the 'why?' attribute.
+            WindowCloseReason.ApplicationShutdown =>
+                (isWindows && !isProgrammatic) || (isMacOS && macQuitIsSessionEnd()),
             _ => false,
         };
 

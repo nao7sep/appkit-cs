@@ -13,11 +13,11 @@ public static partial class CredentialMask
     public const string Redacted = "[REDACTED]";
 
     // Matches secret key fragments across snake_case, SCREAMING_SNAKE, kebab-case, and camelCase
-    // while avoiding benign token-count metadata (e.g. input_tokens, maxTokens, tokenCount).
+    // while avoiding benign token-count/metadata keys (e.g. input_tokens, maxTokens, tokenCount, token_type).
     private const string SecretKeyFragment =
-        @"password|passwd|api[_-]?key|private[_-]?key|secret|credential|bearer|" +
+        @"password|passwd|api[_-]?key|private[_-]?key|secret(?![a-z])|credential(?!s?[_-]?path\b)|bearer|" +
         @"x-(?:amz|goog)-signature|signature|(?<![A-Za-z])(?:pwd|sig)(?![A-Za-z])|" +
-        @"token(?![A-Za-z]|_?count)";
+        @"(?<!(?:input|output|prompt|completion|total|max|cache|cached)[_-]?)tokens?(?![_-]?(?:count|usage|limit|type)\b)";
 
     private const string HeaderKeyFragment =
         @"authorization|cookie";
@@ -145,12 +145,12 @@ public static partial class CredentialMask
     private static partial Regex SchemePrefixRegex();
 
     [GeneratedRegex(
-        @"((?<![A-Za-z0-9""'])(?:proxy-)?authorization\s*[:=]\s*(?:(?:Bearer|Basic)\s+)?)(?![""'])[^\r\n]+",
+        @"((?<![A-Za-z0-9_.""'`])(?:proxy-)?authorization\s*[:=]\s*(?:(?:Bearer|Basic)\s+)?)(?![""'])[^\r\n]+",
         RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex AuthHeaderLineRegex();
 
     [GeneratedRegex(
-        @"((?<![A-Za-z0-9""'])(?:set-)?cookie\s*[:=]\s*)(?![""'])[^\r\n]+",
+        @"((?<![A-Za-z0-9_.""'`])(?:set-)?cookie\s*[:=]\s*)(?![""'])[^\r\n]+",
         RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex CookieHeaderLineRegex();
 
