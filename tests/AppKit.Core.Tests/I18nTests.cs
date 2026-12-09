@@ -125,6 +125,9 @@ public sealed class I18nTests
         var shortName = "My Binder";
         Assert.Equal(shortName, QuotedValue.Name(shortName, limit: 20));
 
+        // Short name containing newlines is still sanitized to a single line even when uncut.
+        Assert.Equal("Line1 Line2", QuotedValue.Name("Line1\nLine2", limit: 100));
+
         var longName = "Alpha\nBeta Gamma Delta";
         var quotedName = QuotedValue.Name(longName, limit: 10);
         Assert.EndsWith("\u2026", quotedName);
@@ -164,6 +167,24 @@ public sealed class I18nTests
         finally
         {
             Localizer.Changed -= Thrower;
+        }
+
+        // Localizer.Use isolates a throwing subscriber so subsequent subscribers still run.
+        var secondCalled = false;
+        void SecondListener() => secondCalled = true;
+        Localizer.Changed += Thrower;
+        Localizer.Changed += SecondListener;
+        try
+        {
+            Localizer.Use("ja", ["en-US"]);
+            Assert.Equal("ja", Localizer.Language);
+            Assert.True(secondCalled);
+        }
+        finally
+        {
+            Localizer.Changed -= Thrower;
+            Localizer.Changed -= SecondListener;
+            Localizer.Use("en", ["en-US"]);
         }
     }
 }

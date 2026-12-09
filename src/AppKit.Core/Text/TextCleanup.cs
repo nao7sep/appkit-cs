@@ -69,7 +69,7 @@ public static class TextCleanup
             var hasLineBreak = false;
             while (i < end && char.IsWhiteSpace(text[i]))
             {
-                if (text[i] is '\r' or '\n')
+                if (IsLineBreakChar(text[i]))
                 {
                     hasLineBreak = true;
                 }
@@ -179,9 +179,8 @@ public static class TextCleanup
     }
 
     /// <summary>
-    /// Produces a single-line preview of at least <paramref name="maxGraphemes"/> extended
-    /// grapheme clusters (at most one over when a joining space precedes the final grapheme),
-    /// collapsing every whitespace run to a single ASCII space.
+    /// Produces a single-line preview of at most <paramref name="maxGraphemes"/> extended
+    /// grapheme clusters, collapsing every whitespace run to a single ASCII space.
     /// Reports <see cref="TruncateResult.Truncated"/> only when a visible grapheme exists past
     /// the stopping point; trailing whitespace never counts as a cut.
     /// </summary>
@@ -196,7 +195,6 @@ public static class TextCleanup
         var builder = new StringBuilder();
         var count = 0;
         var pendingSpace = false;
-        var budgetMet = false;
 
         var enumerator = StringInfo.GetTextElementEnumerator(text);
         while (enumerator.MoveNext())
@@ -212,7 +210,8 @@ public static class TextCleanup
                 continue;
             }
 
-            if (budgetMet)
+            var needed = (pendingSpace ? 1 : 0) + 1;
+            if (count + needed > maxGraphemes)
             {
                 return new TruncateResult(builder.ToString(), true);
             }
@@ -226,15 +225,13 @@ public static class TextCleanup
 
             builder.Append(element);
             count++;
-
-            if (count >= maxGraphemes)
-            {
-                budgetMet = true;
-            }
         }
 
         return new TruncateResult(builder.ToString(), false);
     }
+
+    private static bool IsLineBreakChar(char ch) =>
+        ch is '\r' or '\n' or '\v' or '\f' or '\u0085' or '\u2028' or '\u2029';
 
     private static List<string> SplitLines(string text)
     {

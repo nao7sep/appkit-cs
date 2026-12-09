@@ -59,14 +59,14 @@ public static class QuotedValue
     private const int DefaultPathPrefix = 20;
 
     /// <summary>
-    /// Collapses and truncates a display name to at most <paramref name="limit"/> graphemes,
+    /// Collapses line breaks and truncates a display name to at most <paramref name="limit"/> graphemes,
     /// appending an ellipsis only when visible text was cut.
     /// </summary>
     public static string Name(string value, int limit = DefaultLimit)
     {
         ArgumentNullException.ThrowIfNull(value);
         var result = TextCleanup.Truncate(value, limit);
-        return result.Truncated ? result.Text + "\u2026" : value;
+        return result.Truncated ? result.Text + "\u2026" : TextCleanup.SingleLine(value);
     }
 
     /// <summary>

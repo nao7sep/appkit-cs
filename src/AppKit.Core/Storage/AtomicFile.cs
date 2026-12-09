@@ -106,6 +106,12 @@ public static class AtomicFile
         try
         {
             File.Copy(source, tempPath, overwrite: false);
+            if (!OperatingSystem.IsWindows())
+            {
+                // Tighten copied temp to owner-only 0600 rather than inheriting source permissions (e.g. 0644/0444).
+                File.SetUnixFileMode(tempPath, OwnerReadWrite);
+            }
+
             flushFile(tempPath);
             File.Move(tempPath, fullDestination, overwrite: false);
         }
@@ -133,7 +139,7 @@ public static class AtomicFile
 
     /// <summary>
     /// Returns true when <paramref name="fileName"/> matches the sibling temp naming grammar
-    /// (<c>&lt;stem&gt;-&lt;discriminator&gt;.tmp</c>), optionally restricted to a specific <paramref name="stem"/>.
+    /// (<c>&lt;stem&gt;-&lt;21-char NanoId&gt;.tmp</c>), optionally restricted to a specific <paramref name="stem"/>.
     /// </summary>
     public static bool IsTempName(string fileName, string? stem = null)
     {
@@ -143,16 +149,50 @@ public static class AtomicFile
             return false;
         }
 
-        var body = fileName[..^4];
+        var body = fileName.AsSpan(0, fileName.Length - 4);
+        const int idLen = IdGenerator.DefaultLength;
+
         if (stem is not null)
         {
-            var prefix = stem + "-";
-            return body.Length > prefix.Length &&
-                   body.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+            if (body.Length != stem.Length + 1 + idLen ||
+                !body.StartsWith(stem, StringComparison.OrdinalIgnoreCase) ||
+                body[stem.Length] != '-')
+            {
+                return false;
+            }
+
+            return IsUrlSafeNanoId(body[(stem.Length + 1)..]);
         }
 
-        var dash = body.LastIndexOf('-');
-        return dash > 0 && dash < body.Length - 1;
+        if (body.Length <= idLen + 1 || body[^(idLen + 1)] != '-')
+        {
+            return false;
+        }
+
+        return IsUrlSafeNanoId(body[^idLen..]);
+    }
+
+    private static bool IsUrlSafeNanoId(ReadOnlySpan<char> span)
+    {
+        if (span.Length != IdGenerator.DefaultLength)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < span.Length; i++)
+        {
+            var c = span[i];
+            var valid = (c >= 'A' && c <= 'Z') ||
+                        (c >= 'a' && c <= 'z') ||
+                        (c >= '0' && c <= '9') ||
+                        c is '_' or '-';
+            if (!valid)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Best-effort removal of stranded sibling <c>*.tmp</c> files matching any stem in <paramref name="stems"/>.</summary>

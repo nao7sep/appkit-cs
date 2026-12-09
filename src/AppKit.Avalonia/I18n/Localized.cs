@@ -3,6 +3,7 @@ using AppKit.Core.I18n;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 namespace AppKit.Avalonia.I18n;
@@ -132,6 +133,12 @@ public static class Localized
 
     private static void RetranslateAll()
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(RetranslateAll);
+            return;
+        }
+
         var targets = new List<AvaloniaObject>();
         foreach (var entry in s_holders)
         {

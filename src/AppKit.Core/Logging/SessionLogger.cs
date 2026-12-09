@@ -454,7 +454,20 @@ public sealed class SessionLogger : IAppLogger, IDisposable
 
         private string ClaimSessionFile()
         {
-            Directory.CreateDirectory(logsDirectory);
+            if (!Directory.Exists(logsDirectory))
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    Directory.CreateDirectory(logsDirectory);
+                }
+                else
+                {
+                    Directory.CreateDirectory(
+                        logsDirectory,
+                        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                }
+            }
+
             var stamp = TimestampConventions.FileStamp(time.GetUtcNow());
 
             for (var attempt = 0; attempt < MaxCollisionAttempts; attempt++)
@@ -466,18 +479,7 @@ public sealed class SessionLogger : IAppLogger, IDisposable
 
                 try
                 {
-                    var options = new FileStreamOptions
-                    {
-                        Mode = FileMode.CreateNew,
-                        Access = FileAccess.Write,
-                        Share = FileShare.Read,
-                    };
-                    if (!OperatingSystem.IsWindows())
-                    {
-                        options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-                    }
-
-                    using var stream = new FileStream(candidate, options);
+                    CreateOwnerOnlyFile(candidate, FileMode.CreateNew);
                     _filePath = candidate;
                     return candidate;
                 }
@@ -488,8 +490,25 @@ public sealed class SessionLogger : IAppLogger, IDisposable
             }
 
             var fallback = Path.Combine(logsDirectory, $"{stamp}-{IdGenerator.New().ToLowerInvariant()}.jsonl");
+            CreateOwnerOnlyFile(fallback, FileMode.OpenOrCreate);
             _filePath = fallback;
             return fallback;
+        }
+
+        private static void CreateOwnerOnlyFile(string path, FileMode mode)
+        {
+            var options = new FileStreamOptions
+            {
+                Mode = mode,
+                Access = FileAccess.Write,
+                Share = FileShare.Read,
+            };
+            if (!OperatingSystem.IsWindows())
+            {
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+
+            using var stream = new FileStream(path, options);
         }
     }
 }

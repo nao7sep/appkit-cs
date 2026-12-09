@@ -87,11 +87,14 @@ public sealed class DialogsBehaviorTests
             }
         }
 
-        // Non-dismissible dialog blocks Escape until explicitly completed.
+        // Non-dismissible dialog blocks Escape, but an explicit Cancel footer button click still closes it.
         var fatal = new MessageDialog(
             "Startup halted",
             "Configuration file is unreadable.",
-            [new DialogButton("Quit", "quit", DialogButtonKind.Primary, IsRawLabel: true)],
+            [
+                new DialogButton("Cancel", "cancel", DialogButtonKind.Secondary, IsRawLabel: true),
+                new DialogButton("Quit", "quit", DialogButtonKind.Primary, IsRawLabel: true),
+            ],
             dismissable: false);
         fatal.Show();
         try
@@ -103,10 +106,43 @@ public sealed class DialogsBehaviorTests
                 Source = fatal,
             });
             Assert.True(fatal.IsVisible);
+
+            var cancelBtn = fatal.FindFooterButton("cancel")!;
+            cancelBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.False(fatal.IsVisible);
+            Assert.Null(fatal.Result);
         }
         finally
         {
-            fatal.CloseUnanswered();
+            if (fatal.IsVisible)
+            {
+                fatal.CloseUnanswered();
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DialogBase_CatchesTryCommitExceptionClearsBusyAndKeepsDialogOpen()
+    {
+        var dialog = new ThrowingCommitDialog();
+        dialog.Show();
+        try
+        {
+            var save = dialog.FindFooterButton("save")!;
+            save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Yield();
+
+            Assert.NotNull(dialog.CaughtException);
+            Assert.IsType<IOException>(dialog.CaughtException);
+            Assert.False(dialog.IsBusy);
+            Assert.True(dialog.IsVisible);
+        }
+        finally
+        {
+            if (dialog.IsVisible)
+            {
+                dialog.CloseUnanswered();
+            }
         }
     }
 
@@ -119,7 +155,10 @@ public sealed class DialogsBehaviorTests
             AppName = "SampleApp",
             Version = "1.2.3",
             Description = "A compact sample application.",
-            GitHubUrl = "https://github.com/nao7sep/sample",
+            GitHubUrl = "https://github.com/example/sample",
+            XUrl = "https://x.com/example",
+            Copyright = "Copyright © 2026 Example",
+            License = "MIT License",
             LaunchUriAsync = uri =>
             {
                 opened = uri;
@@ -127,20 +166,30 @@ public sealed class DialogsBehaviorTests
             },
         });
 
-        await okDialog.OpenLinkAsync("https://github.com/nao7sep/sample");
-        Assert.Equal(new Uri("https://github.com/nao7sep/sample"), opened);
+        await okDialog.OpenLinkAsync("https://github.com/example/sample");
+        Assert.Equal(new Uri("https://github.com/example/sample"), opened);
         Assert.False(okDialog.ErrorBanner.IsVisible);
+
+        // Omitting optional XUrl / Copyright / License renders no personal default links or notices.
+        var minimal = new AboutDialog(new AboutInfo
+        {
+            AppName = "MinimalApp",
+            Version = "1.0.0",
+        });
+        Assert.Null(minimal.FindControl<Button>("XLinkButton"));
+        Assert.Null(minimal.FindControl<Button>("GitHubLinkButton"));
 
         var failingDialog = new AboutDialog(new AboutInfo
         {
             AppName = "SampleApp",
             Version = "1.2.3",
+            XUrl = "https://x.com/example",
             LaunchUriAsync = _ => Task.FromResult(false),
         });
 
-        await failingDialog.OpenLinkAsync("https://x.com/nao7sep");
+        await failingDialog.OpenLinkAsync("https://x.com/example");
         Assert.True(failingDialog.ErrorBanner.IsVisible);
-        Assert.Contains("https://x.com/nao7sep", failingDialog.ErrorBanner.Message);
+        Assert.Contains("https://x.com/example", failingDialog.ErrorBanner.Message);
     }
 
     [AvaloniaFact]
@@ -231,5 +280,25 @@ public sealed class DialogsBehaviorTests
         }
 
         protected override Task<bool> TryCommitAsync(string tag) => _gate.Task;
+    }
+
+    private sealed class ThrowingCommitDialog : DialogBase
+    {
+        public Exception? CaughtException { get; private set; }
+
+        public ThrowingCommitDialog()
+        {
+            Title = "Throwing commit test";
+            SetBody(new TextBlock { Text = "Saving…" });
+            SetButtons(
+                new DialogButton("Cancel", "cancel", DialogButtonKind.Secondary, IsRawLabel: true),
+                new DialogButton("Save", "save", DialogButtonKind.Primary, IsDefault: true, IsRawLabel: true));
+        }
+
+        protected override Task<bool> TryCommitAsync(string tag) =>
+            Task.FromException<bool>(new IOException("disk full"));
+
+        protected override void OnCommitException(Exception exception) =>
+            CaughtException = exception;
     }
 }

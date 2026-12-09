@@ -44,6 +44,16 @@ public sealed class SessionLoggerTests : IDisposable
         Assert.NotNull(logger1.SessionFilePath);
         Assert.EndsWith("20261209-063000-utc.jsonl", logger1.SessionFilePath);
 
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
+                File.GetUnixFileMode(logsDir));
+            Assert.Equal(
+                UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                File.GetUnixFileMode(logger1.SessionFilePath!));
+        }
+
         // Second concurrent launch in the same second gets a collision suffix.
         using var logger2 = SessionLogger.Open(logsDir, debugEnabled: true, timeProvider: fixedNow);
         logger2.Debug("app.debug", "Second session");

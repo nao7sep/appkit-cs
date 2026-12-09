@@ -122,10 +122,58 @@ public static partial class StorageRoot
             Directory.CreateDirectory(root, OwnerOnly);
         }
 
-        TightenToOwnerOnly(root, log, onWarning);
+        TightenToOwnerOnly(root, TryGetHomeDirectory(), log, onWarning);
     }
 
-    private static void TightenToOwnerOnly(string root, IAppLogger? log, Action<string>? onWarning)
+    internal static bool IsUnsafeToTighten(string root, string? home)
+    {
+        var fullRoot = NormalizeForComparison(root);
+        var pathRoot = NormalizeForComparison(Path.GetPathRoot(fullRoot) ?? string.Empty);
+        if (string.Equals(fullRoot, pathRoot, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(home))
+        {
+            var fullHome = NormalizeForComparison(home);
+            var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+            if (string.Equals(fullRoot, fullHome, comparison))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string NormalizeForComparison(string path)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return string.Empty;
+        }
+
+        var full = Path.GetFullPath(path);
+        var root = Path.GetPathRoot(full);
+        return string.Equals(full, root, StringComparison.Ordinal)
+            ? full
+            : full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    }
+
+    private static string? TryGetHomeDirectory()
+    {
+        try
+        {
+            return HomeDirectory();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void TightenToOwnerOnly(string root, string? home, IAppLogger? log, Action<string>? onWarning)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -146,6 +194,14 @@ public static partial class StorageRoot
             {
                 Console.Error.WriteLine($"AppKit.StorageRoot: {message}");
             }
+        }
+
+        if (IsUnsafeToTighten(root, home))
+        {
+            Warn(
+                "storage.permissions_skipped",
+                $"Refusing to chmod 0700 on home or filesystem root '{root}'.");
+            return;
         }
 
         UnixFileMode current;

@@ -173,7 +173,15 @@ public static class Languages
         }
         catch (CultureNotFoundException)
         {
-            return CultureInfo.GetCultureInfo(English);
+            try
+            {
+                return CultureInfo.GetCultureInfo(English);
+            }
+            catch (CultureNotFoundException)
+            {
+                // Supports apps running with InvariantGlobalization enabled.
+                return CultureInfo.InvariantCulture;
+            }
         }
     }
 }

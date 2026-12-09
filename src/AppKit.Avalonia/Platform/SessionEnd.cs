@@ -4,7 +4,8 @@ namespace AppKit.Avalonia.Platform;
 
 /// <summary>
 /// Distinguishes OS shutdown/logoff/restart from an interactive user quit so dialogs and
-/// unsaved-work prompts never block or veto OS session termination.
+/// unsaved-work prompts never block or veto OS session termination, while still protecting
+/// in-flight commits and unsaved drafts during normal app-initiated shutdown (<c>TryShutdown()</c>).
 /// </summary>
 public static class SessionEnd
 {
@@ -13,13 +14,16 @@ public static class SessionEnd
 
     /// <summary>Returns true when <paramref name="reason"/> represents an OS session shutdown/restart.</summary>
     public static bool Is(WindowCloseReason reason) =>
-        Is(reason, OperatingSystem.IsWindows(), MacQuitIsSessionEnd);
+        Is(reason, OperatingSystem.IsMacOS(), MacQuitIsSessionEnd);
 
-    internal static bool Is(WindowCloseReason reason, bool isWindows, Func<bool> macQuitIsSessionEnd) =>
+    internal static bool Is(WindowCloseReason reason, bool isMacOS, Func<bool> macQuitIsSessionEnd) =>
         reason switch
         {
             WindowCloseReason.OSShutdown => true,
-            WindowCloseReason.ApplicationShutdown => isWindows || macQuitIsSessionEnd(),
+            // On macOS, logout/shutdown arrives as ApplicationShutdown carrying the 'why?' Apple Event
+            // attribute. On Windows/Linux, ApplicationShutdown is an app-initiated TryShutdown() and
+            // must NOT bypass busy locks or silently drop unsaved drafts (OS shutdown uses OSShutdown).
+            WindowCloseReason.ApplicationShutdown => isMacOS && macQuitIsSessionEnd(),
             _ => false,
         };
 

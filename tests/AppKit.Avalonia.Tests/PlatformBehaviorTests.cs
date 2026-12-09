@@ -13,11 +13,21 @@ public sealed class PlatformBehaviorTests
     [Fact]
     public void SessionEnd_DistinguishesOsShutdownFromInteractiveQuit()
     {
-        Assert.True(SessionEnd.Is(WindowCloseReason.OSShutdown, isWindows: false, () => false));
-        Assert.True(SessionEnd.Is(WindowCloseReason.ApplicationShutdown, isWindows: true, () => false));
-        Assert.False(SessionEnd.Is(WindowCloseReason.ApplicationShutdown, isWindows: false, () => false));
-        Assert.True(SessionEnd.Is(WindowCloseReason.ApplicationShutdown, isWindows: false, () => true));
-        Assert.False(SessionEnd.Is(WindowCloseReason.WindowClosing, isWindows: true, () => true));
+        // OS shutdown is always a session end on every platform.
+        Assert.True(SessionEnd.Is(WindowCloseReason.OSShutdown, isMacOS: false, () => false));
+        Assert.True(SessionEnd.Is(WindowCloseReason.OSShutdown, isMacOS: true, () => false));
+
+        // On Windows/Linux, app-initiated TryShutdown() (ApplicationShutdown) is NOT an OS session end.
+        Assert.False(SessionEnd.Is(WindowCloseReason.ApplicationShutdown, isMacOS: false, () => false));
+        Assert.False(SessionEnd.Is(WindowCloseReason.ApplicationShutdown, isMacOS: false, () => true));
+
+        // On macOS, ApplicationShutdown is an OS session end only when the Apple Event carries 'why?'.
+        Assert.False(SessionEnd.Is(WindowCloseReason.ApplicationShutdown, isMacOS: true, () => false));
+        Assert.True(SessionEnd.Is(WindowCloseReason.ApplicationShutdown, isMacOS: true, () => true));
+
+        // Ordinary window close is never a session end.
+        Assert.False(SessionEnd.Is(WindowCloseReason.WindowClosing, isMacOS: true, () => true));
+        Assert.False(SessionEnd.Is(WindowCloseReason.WindowClosing, isMacOS: false, () => true));
     }
 
     [Fact]

@@ -12,6 +12,9 @@ public sealed class TextCleanupTests
         var cleaned = TextCleanup.SingleLine(raw);
         Assert.Equal("hello world foo", cleaned);
         Assert.Equal(cleaned, TextCleanup.SingleLine(cleaned));
+
+        // Unicode line/paragraph separators, NEL, VT, and FF are flattened as line breaks too.
+        Assert.Equal("a b c d e f", TextCleanup.SingleLine("a\u2028b\u2029c\u0085d\ve\ff"));
     }
 
     [Fact]
@@ -70,6 +73,11 @@ public sealed class TextCleanupTests
         var cut = TextCleanup.Truncate("\U0001F468\u200D\U0001F469\u200D\U0001F467\u200D\U0001F466 e\u0301 more", 3);
         Assert.Equal("\U0001F468\u200D\U0001F469\u200D\U0001F467\u200D\U0001F466 e\u0301", cut.Text);
         Assert.True(cut.Truncated);
+
+        // Never exceeds maxGraphemes when a joining space precedes the next grapheme.
+        var strict = TextCleanup.Truncate("a b c", 2);
+        Assert.Equal("a", strict.Text);
+        Assert.True(strict.Truncated);
 
         Assert.Equal(new TruncateResult(string.Empty, false), TextCleanup.Truncate("hello", 0));
         Assert.Equal(new TruncateResult(string.Empty, false), TextCleanup.Truncate("hello", -3));

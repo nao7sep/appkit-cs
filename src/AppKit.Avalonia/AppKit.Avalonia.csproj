@@ -4,7 +4,6 @@
     <AssemblyTitle>AppKit.Avalonia</AssemblyTitle>
     <Description>Avalonia 12 UI, dialog, macOS IME/menu/wake interop, theming, font resolution, and windowing baseline built on AppKit.Core.</Description>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

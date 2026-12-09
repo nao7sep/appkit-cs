@@ -38,10 +38,24 @@ public sealed class CredentialMaskAndDiagnosticTests
             "Failed with Bearer [REDACTED] on host",
             CredentialMask.Apply("Failed with Bearer eyJhbGciOiJIUzI1NiJ9.abc.def on host"));
 
+        // SCREAMING_SNAKE, camelCase, and kebab-case credentials in free text.
+        Assert.Equal(
+            "OPENAI_API_KEY=[REDACTED] GITHUB_TOKEN=[REDACTED] DB_PASSWORD=[REDACTED] dbPassword=[REDACTED]",
+            CredentialMask.Apply("OPENAI_API_KEY=sk-proj-123 GITHUB_TOKEN=ghp_abc123 DB_PASSWORD=hunter2 dbPassword=secret!"));
+
+        Assert.Equal(
+            "x-api-key: [REDACTED]",
+            CredentialMask.Apply("x-api-key: sk-live-999"));
+
+        // Benign token-count fields stay intact.
+        Assert.Equal(
+            "input_tokens=120 maxTokens=4096",
+            CredentialMask.Apply("input_tokens=120 maxTokens=4096"));
+
         // Ordinary emails and paths stay intact.
         Assert.Equal(
-            "Contact yoshinao@inoguchi.com at /tmp/file.txt",
-            CredentialMask.Apply("Contact yoshinao@inoguchi.com at /tmp/file.txt"));
+            "Contact user@example.com at /tmp/file.txt",
+            CredentialMask.Apply("Contact user@example.com at /tmp/file.txt"));
     }
 
     [Fact]
@@ -51,8 +65,15 @@ public sealed class CredentialMaskAndDiagnosticTests
         {
           "apiKey": "sk-123",
           "id_token": "tok-abc",
+          "githubToken": "ghp_12345",
+          "sessionToken": "sess-999",
+          "privateKey": "-----BEGIN PRIVATE KEY-----",
+          "x-api-key": "sk-header",
+          "OPENAI_API_KEY": "sk-openai",
           "x-goog-signature": "sig-999",
           "authorization": "Bearer secret",
+          "input_tokens": 150,
+          "maxTokens": 4096,
           "nested": { "client_secret": "shh", "path": "/Users/test/doc.md" }
         }
         """)!;
@@ -60,8 +81,15 @@ public sealed class CredentialMaskAndDiagnosticTests
         var masked = (JsonObject)CredentialMask.Apply(node)!;
         Assert.Equal("[REDACTED]", masked["apiKey"]!.GetValue<string>());
         Assert.Equal("[REDACTED]", masked["id_token"]!.GetValue<string>());
+        Assert.Equal("[REDACTED]", masked["githubToken"]!.GetValue<string>());
+        Assert.Equal("[REDACTED]", masked["sessionToken"]!.GetValue<string>());
+        Assert.Equal("[REDACTED]", masked["privateKey"]!.GetValue<string>());
+        Assert.Equal("[REDACTED]", masked["x-api-key"]!.GetValue<string>());
+        Assert.Equal("[REDACTED]", masked["OPENAI_API_KEY"]!.GetValue<string>());
         Assert.Equal("[REDACTED]", masked["x-goog-signature"]!.GetValue<string>());
         Assert.Equal("Bearer [REDACTED]", masked["authorization"]!.GetValue<string>());
+        Assert.Equal(150, masked["input_tokens"]!.GetValue<int>());
+        Assert.Equal(4096, masked["maxTokens"]!.GetValue<int>());
         Assert.Equal("[REDACTED]", masked["nested"]!["client_secret"]!.GetValue<string>());
         Assert.Equal("/Users/test/doc.md", masked["nested"]!["path"]!.GetValue<string>());
     }

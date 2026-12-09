@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
 using Avalonia.Platform;
+using Avalonia.Threading;
 
 namespace AppKit.Avalonia.Platform;
 
@@ -293,6 +294,12 @@ public static class MacMenuBar
     [SupportedOSPlatform("macos")]
     private static void OnLanguageChanged()
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(OnLanguageChanged);
+            return;
+        }
+
         try
         {
             ApplyBar();

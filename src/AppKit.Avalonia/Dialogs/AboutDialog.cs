@@ -15,10 +15,6 @@ namespace AppKit.Avalonia.Dialogs;
 /// <summary>Metadata and optional localized label/link overrides for <see cref="AboutDialog"/>.</summary>
 public sealed record AboutInfo
 {
-    public const string DefaultXUrl = "https://x.com/nao7sep";
-    public const string DefaultCopyright = "Copyright © 2026 Yoshinao Inoguchi";
-    public const string DefaultLicense = "MIT License";
-
     public required string AppName { get; init; }
     public required string Version { get; init; }
     public string? Description { get; init; }
@@ -28,7 +24,7 @@ public sealed record AboutInfo
     public string? TitleKey { get; init; }
 
     public string? GitHubUrl { get; init; }
-    public string? XUrl { get; init; } = DefaultXUrl;
+    public string? XUrl { get; init; }
 
     public string GitHubLabel { get; init; } = "GitHub";
     public string? GitHubLabelKey { get; init; }
@@ -38,8 +34,8 @@ public sealed record AboutInfo
     public string CloseLabel { get; init; } = "Close";
     public string? CloseLabelKey { get; init; }
 
-    public string Copyright { get; init; } = DefaultCopyright;
-    public string License { get; init; } = DefaultLicense;
+    public string? Copyright { get; init; }
+    public string? License { get; init; }
     public string? LicenseKey { get; init; }
 
     public double Width { get; init; } = 420.0;

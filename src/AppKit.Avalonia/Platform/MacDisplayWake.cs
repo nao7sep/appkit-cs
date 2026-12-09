@@ -198,16 +198,22 @@ public static class MacDisplayWake
                 var pool = ObjC.AutoreleasePoolPush();
                 try
                 {
-                    if (s_observerClass == IntPtr.Zero)
+                    IntPtr observerClass;
+                    lock (s_wakeGate)
                     {
-                        s_notificationCallback = OnWorkspaceWakeNotification;
-                        s_observerClass = ObjC.DefineClass("AppKitDisplayWakeObserver", "NSObject", cls =>
+                        if (s_observerClass == IntPtr.Zero)
                         {
-                            ObjC.AddMethod(cls, "onDisplayWake:", s_notificationCallback, ObjC.ActionMethodTypes);
-                        });
+                            s_notificationCallback = OnWorkspaceWakeNotification;
+                            s_observerClass = ObjC.DefineClass("AppKitDisplayWakeObserver", "NSObject", cls =>
+                            {
+                                ObjC.AddMethod(cls, "onDisplayWake:", s_notificationCallback, ObjC.ActionMethodTypes);
+                            });
+                        }
+
+                        observerClass = s_observerClass;
                     }
 
-                    _observer = ObjC.Send(ObjC.Send(s_observerClass, "alloc"), "init");
+                    _observer = ObjC.Send(ObjC.Send(observerClass, "alloc"), "init");
                     var workspace = ObjC.Send(ObjC.Class("NSWorkspace"), "sharedWorkspace");
                     var center = ObjC.Send(workspace, "notificationCenter");
                     if (center != IntPtr.Zero && _observer != IntPtr.Zero)

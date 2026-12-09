@@ -298,6 +298,15 @@ public partial class DialogBase : Window
     /// </summary>
     protected virtual Task<bool> TryCommitAsync(string tag) => Task.FromResult(true);
 
+    /// <summary>
+    /// Called when <see cref="TryCommitAsync"/> throws an unexpected exception so subclasses can
+    /// present an inline error banner or log the failure without crashing the Avalonia dispatcher.
+    /// </summary>
+    protected virtual void OnCommitException(Exception exception)
+    {
+        Console.Error.WriteLine($"AppKit.DialogBase commit failed: {exception.Message}");
+    }
+
     /// <summary>Returns true when <paramref name="tag"/> is a cancel/dismiss button that should route through close guards.</summary>
     protected virtual bool IsDismissTag(string tag) =>
         string.Equals(tag, "cancel", StringComparison.OrdinalIgnoreCase);
@@ -377,7 +386,17 @@ public partial class DialogBase : Window
 
         if (IsDismissTag(tag))
         {
-            Close();
+            // An explicit footer Cancel button click is allowed even when IsDismissable == false
+            // (which blocks window-chrome × and Escape); unsaved drafts still confirm discard.
+            if (HasUnsavedChanges)
+            {
+                await PromptAndCloseAsync();
+            }
+            else
+            {
+                CloseUnanswered();
+            }
+
             return;
         }
 
@@ -390,6 +409,10 @@ public partial class DialogBase : Window
             {
                 Complete(tag);
             }
+        }
+        catch (Exception ex)
+        {
+            OnCommitException(ex);
         }
         finally
         {

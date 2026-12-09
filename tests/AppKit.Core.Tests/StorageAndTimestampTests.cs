@@ -75,6 +75,13 @@ public sealed class StorageAndTimestampTests : IDisposable
         var mode = File.GetUnixFileMode(root);
         var expected = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
         Assert.Equal(expected, mode);
+
+        // Guard refuses tightening home directory itself or filesystem root.
+        var fakeHome = Path.Combine(_tempDir, "user-home");
+        Assert.True(StorageRoot.IsUnsafeToTighten(fakeHome, fakeHome));
+        Assert.True(StorageRoot.IsUnsafeToTighten(fakeHome + Path.DirectorySeparatorChar, fakeHome));
+        Assert.True(StorageRoot.IsUnsafeToTighten(Path.GetPathRoot(_tempDir)!, fakeHome));
+        Assert.False(StorageRoot.IsUnsafeToTighten(Path.Combine(fakeHome, ".myapp"), fakeHome));
     }
 
     [Fact]
@@ -100,9 +107,21 @@ public sealed class StorageAndTimestampTests : IDisposable
         var copyDest = Path.Combine(_tempDir, "copied.json");
         AtomicFile.CopyNew(target, copyDest);
         Assert.Equal(File.ReadAllText(target), File.ReadAllText(copyDest));
+        if (!OperatingSystem.IsWindows())
+        {
+            // CopyNew tightens copied files to owner-only 0600 rather than copying source group/other read bits.
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(copyDest));
+        }
+
         Assert.Throws<IOException>(() => AtomicFile.CopyNew(target, copyDest));
 
-        Assert.True(AtomicFile.IsTempName("config-abc123.tmp", "config"));
+        var generatedTempName = Path.GetFileName(AtomicFile.TempPathFor(target));
+        Assert.True(AtomicFile.IsTempName(generatedTempName, "config"));
+        Assert.True(AtomicFile.IsTempName(generatedTempName));
+        // Strict 21-char NanoId check: other stems or short discriminators must never match.
+        Assert.False(AtomicFile.IsTempName("config-abc123.tmp", "config"));
+        Assert.False(AtomicFile.IsTempName($"notes-archive-{IdGenerator.New()}.tmp", "notes"));
+        Assert.False(AtomicFile.IsTempName("notes-x.tmp", "notes"));
         Assert.False(AtomicFile.IsTempName("config.json.tmp", "config"));
     }
 

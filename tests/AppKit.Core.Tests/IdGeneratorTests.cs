@@ -32,6 +32,10 @@ public sealed class IdGeneratorTests
         var id = IdGenerator.NewUnique(existing, length: 12);
         Assert.Equal(12, id.Length);
         Assert.DoesNotContain(id, existing, StringComparer.OrdinalIgnoreCase);
+
+        // Exhausting all 1-character IDs throws instead of looping indefinitely.
+        var allSingleChars = IdGenerator.UrlSafeAlphabet.Select(c => c.ToString()).ToArray();
+        Assert.Throws<InvalidOperationException>(() => IdGenerator.NewUnique(allSingleChars, length: 1, maxAttempts: 10));
     }
 
     [Fact]

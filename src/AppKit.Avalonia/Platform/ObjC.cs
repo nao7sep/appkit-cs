@@ -9,7 +9,7 @@ namespace AppKit.Avalonia.Platform;
 /// <see cref="AppKitLanguageAlign"/>.
 /// </summary>
 [SupportedOSPlatform("macos")]
-public static class ObjC
+internal static class ObjC
 {
     private const string Library = "/usr/lib/libobjc.A.dylib";
 
@@ -68,9 +68,17 @@ public static class ObjC
             throw new InvalidOperationException($"Could not allocate Objective-C class '{name}'.");
         }
 
-        define(pair);
-        objc_registerClassPair(pair);
-        return pair;
+        try
+        {
+            define(pair);
+            objc_registerClassPair(pair);
+            return pair;
+        }
+        catch
+        {
+            objc_disposeClassPair(pair);
+            throw;
+        }
     }
 
     public static bool AddMethod(IntPtr cls, string selector, Delegate implementation, string types)
@@ -161,6 +169,9 @@ public static class ObjC
 
     [DllImport(Library)]
     private static extern void objc_registerClassPair(IntPtr cls);
+
+    [DllImport(Library)]
+    private static extern void objc_disposeClassPair(IntPtr cls);
 
     [DllImport(Library, CharSet = CharSet.Ansi)]
     private static extern byte class_addMethod(IntPtr cls, IntPtr selector, IntPtr imp, string types);

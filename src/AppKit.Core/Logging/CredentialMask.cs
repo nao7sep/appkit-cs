@@ -4,23 +4,29 @@ using System.Text.RegularExpressions;
 namespace AppKit.Core.Logging;
 
 /// <summary>
-/// Masks access credentials (API keys, tokens, passwords, cookies, authorization headers,
-/// and URL userinfo) with <c>[REDACTED]</c> before diagnostic strings or JSON objects reach
-/// logs, error banners, or stderr.
+/// Masks access credentials (API keys, tokens, passwords, private keys, cookies, authorization
+/// headers, and URL userinfo) with <c>[REDACTED]</c> before diagnostic strings or JSON objects
+/// reach logs, error banners, or stderr.
 /// </summary>
 public static partial class CredentialMask
 {
     public const string Redacted = "[REDACTED]";
 
-    private const string HeaderKeyAlternation =
-        "authorization|proxy-authorization|cookie|set-cookie";
+    // Matches secret key fragments across snake_case, SCREAMING_SNAKE, kebab-case, and camelCase
+    // while avoiding benign token-count metadata (e.g. input_tokens, maxTokens, tokenCount).
+    private const string SecretKeyFragment =
+        @"password|passwd|api[_-]?key|private[_-]?key|secret|credential|bearer|" +
+        @"x-(?:amz|goog)-signature|signature|(?<![A-Za-z])(?:pwd|sig)(?![A-Za-z])|" +
+        @"token(?![A-Za-z]|_?count)";
 
-    private const string ScalarCredentialKeyAlternation =
-        "password|passwd|pwd|api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|" +
-        "token|client[_-]?secret|secret|signature|sig|x-amz-signature|x-goog-signature";
+    private const string HeaderKeyFragment =
+        @"authorization|cookie";
 
-    private const string CredentialKeyAlternation =
-        ScalarCredentialKeyAlternation + "|" + HeaderKeyAlternation;
+    private const string AnyKeyToken =
+        @"[A-Za-z0-9_-]{0,64}(?:" + SecretKeyFragment + @"|" + HeaderKeyFragment + @")[A-Za-z0-9_-]{0,64}";
+
+    private const string ScalarKeyToken =
+        @"[A-Za-z0-9_-]{0,64}(?:" + SecretKeyFragment + @")[A-Za-z0-9_-]{0,64}";
 
     /// <summary>Returns true when a JSON property name denotes a credential field.</summary>
     public static bool IsCredentialKey(string key) =>
@@ -34,7 +40,7 @@ public static partial class CredentialMask
             return text ?? string.Empty;
         }
 
-        // 1. Quoted key/value assignments (e.g. JSON strings, shell/config assignments).
+        // 1. Quoted key/value assignments (JSON, shell/config assignments, kebab/camel/SCREAMING_SNAKE).
         var result = QuotedCredentialRegex().Replace(text, match =>
         {
             var prefix = match.Groups[1].Value;
@@ -47,11 +53,11 @@ public static partial class CredentialMask
                 : $"{prefix}{quote}{Redacted}{quote}";
         });
 
-        // 2. Unquoted multi-token HTTP headers (Authorization / Cookie / Set-Cookie to end of line).
+        // 2. Unquoted multi-token HTTP headers (Authorization / Proxy-Authorization / Cookie / Set-Cookie).
         result = AuthHeaderLineRegex().Replace(result, $"$1{Redacted}");
         result = CookieHeaderLineRegex().Replace(result, $"$1{Redacted}");
 
-        // 3. Unquoted key/value credentials (query params, env assignments, error text).
+        // 3. Unquoted key/value credentials (env vars, query params, HTTP headers like x-api-key, error text).
         result = UnquotedCredentialRegex().Replace(result, $"$1{Redacted}");
 
         // 4. Standalone Bearer / Basic authorization tokens.
@@ -124,12 +130,12 @@ public static partial class CredentialMask
     }
 
     [GeneratedRegex(
-        "^(?:" + CredentialKeyAlternation + ")$",
+        SecretKeyFragment + "|" + HeaderKeyFragment,
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CredentialKeyRegex();
 
     [GeneratedRegex(
-        @"([""']?\b(?:" + CredentialKeyAlternation + @")[""']?\s*[:=]\s*)(""(?:\\.|[^""\\])*""|'(?:\\.|[^'\\])*')",
+        @"((?<![A-Za-z0-9_-])[""']?" + AnyKeyToken + @"[""']?\s*[:=]\s*)(""(?:\\.|[^""\\])*""|'(?:\\.|[^'\\])*')",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex QuotedCredentialRegex();
 
@@ -139,27 +145,27 @@ public static partial class CredentialMask
     private static partial Regex SchemePrefixRegex();
 
     [GeneratedRegex(
-        @"(?<![""'])\b((?:authorization|proxy-authorization)\s*[:=]\s*(?:(?:Bearer|Basic)\s+)?)(?![""'])[^\r\n]+",
+        @"((?<![A-Za-z0-9""'])(?:proxy-)?authorization\s*[:=]\s*(?:(?:Bearer|Basic)\s+)?)(?![""'])[^\r\n]+",
         RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex AuthHeaderLineRegex();
 
     [GeneratedRegex(
-        @"(?<![""'])\b((?:cookie|set-cookie)\s*[:=]\s*)(?![""'])[^\r\n]+",
+        @"((?<![A-Za-z0-9""'])(?:set-)?cookie\s*[:=]\s*)(?![""'])[^\r\n]+",
         RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex CookieHeaderLineRegex();
 
     [GeneratedRegex(
-        @"([""']?\b(?:" + ScalarCredentialKeyAlternation + @")[""']?\s*[:=]\s*(?:(?:Bearer|Basic)\s+)?)(?!\[REDACTED\])[^\s&;,""'<>)\]}]+",
+        @"((?<![A-Za-z0-9_-])[""']?" + ScalarKeyToken + @"[""']?\s*[:=]\s*(?:(?:Bearer|Basic)\s+)?)(?!\[REDACTED\])[^\s&;,""'<>)\]}]+",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UnquotedCredentialRegex();
 
     [GeneratedRegex(
-        @"(\b(?:Bearer|Basic)\s+)(?!\[REDACTED\])[^\s""',;<>)\]}]+",
+        @"((?<![A-Za-z0-9])(?:Bearer|Basic)\s+)(?!\[REDACTED\])[^\s""',;<>)\]}]+",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex StandaloneAuthSchemeRegex();
 
     [GeneratedRegex(
-        @"(\b[a-z][a-z0-9+.-]*://)[^\s/@?#]+@",
+        @"((?<![A-Za-z0-9])[a-z][a-z0-9+.-]*://)[^\s/@?#]+@",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UrlUserInfoRegex();
 }

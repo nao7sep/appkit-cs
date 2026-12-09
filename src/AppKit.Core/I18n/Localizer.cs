@@ -68,7 +68,7 @@ public static class Localizer
         }
 
         s_translator = Translator.For(resolved, CultureInfo.CurrentCulture, s_errorDetailKey);
-        Changed?.Invoke();
+        RaiseChangedIsolated();
         return resolved;
     }
 
@@ -101,7 +101,7 @@ public static class Localizer
             s_computerLanguages = previousComputer;
             if (changed)
             {
-                Changed?.Invoke();
+                RaiseChangedIsolated();
             }
         }
 
@@ -114,7 +114,7 @@ public static class Localizer
         {
             if (changed)
             {
-                Changed?.Invoke();
+                RaiseChangedOrThrow();
             }
         }
         catch
@@ -124,6 +124,54 @@ public static class Localizer
         }
 
         return new Scope(Restore);
+    }
+
+    private static void RaiseChangedIsolated()
+    {
+        var handlers = Changed;
+        if (handlers is null)
+        {
+            return;
+        }
+
+        foreach (var entry in handlers.GetInvocationList())
+        {
+            try
+            {
+                ((Action)entry)();
+            }
+            catch
+            {
+                // Isolate individual subscriber failures so remaining listeners still retranslate.
+            }
+        }
+    }
+
+    private static void RaiseChangedOrThrow()
+    {
+        var handlers = Changed;
+        if (handlers is null)
+        {
+            return;
+        }
+
+        Exception? firstError = null;
+        foreach (var entry in handlers.GetInvocationList())
+        {
+            try
+            {
+                ((Action)entry)();
+            }
+            catch (Exception ex)
+            {
+                firstError ??= ex;
+            }
+        }
+
+        if (firstError is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(firstError).Throw();
+        }
     }
 
     private sealed class Scope(Action restore) : IDisposable
