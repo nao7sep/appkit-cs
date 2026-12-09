@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyTitle>AppKit.Core</AssemblyTitle>
+    <Description>Pure .NET 10 foundation for desktop and CLI applications: i18n, JSONL session logging, credential masking, atomic storage, file headers, text cleanup, and external file-manager launch.</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AppKit.Core.Tests" />
+    <InternalsVisibleTo Include="AppKit.Avalonia" />
+    <InternalsVisibleTo Include="AppKit.Avalonia.Tests" />
+  </ItemGroup>
+
+</Project>

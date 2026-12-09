@@ -1,0 +1,235 @@
+using AppKit.Avalonia.Dialogs;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Xunit;
+
+namespace AppKit.Avalonia.Tests;
+
+public sealed class DialogsBehaviorTests
+{
+    [AvaloniaFact]
+    public void ConfirmDialog_PlacesCancelBeforeDestructiveAndNeverMakesDestructiveDefault()
+    {
+        var dialog = ConfirmDialog.CreateRaw(
+            title: "Delete note",
+            message: "This permanently deletes the note.",
+            confirmLabel: "Delete",
+            cancelLabel: "Cancel",
+            destructive: true,
+            checkBoxLabel: "Don't ask again",
+            items: ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt"]);
+
+        var cancel = dialog.FindFooterButton(ConfirmDialog.CancelTag);
+        var confirm = dialog.FindFooterButton(ConfirmDialog.ConfirmTag);
+        Assert.NotNull(cancel);
+        Assert.NotNull(confirm);
+        Assert.True(cancel!.IsDefault);
+        Assert.False(confirm!.IsDefault);
+        Assert.Contains("destructive", confirm.Classes);
+        Assert.False(dialog.IsChecked);
+
+        dialog.Show();
+        try
+        {
+            // Pressing Escape dismisses cleanly with null result.
+            dialog.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.Escape,
+                Source = dialog,
+            });
+            Assert.False(dialog.IsVisible);
+            Assert.Null(dialog.Result);
+        }
+        finally
+        {
+            if (dialog.IsVisible)
+            {
+                dialog.CloseUnanswered();
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DialogBase_RespectsNonDismissableAndCommitBusyGuards()
+    {
+        var gate = new TaskCompletionSource<bool>();
+        var dialog = new BusyTestDialog(gate);
+        dialog.Show();
+        try
+        {
+            var save = dialog.FindFooterButton("save")!;
+            save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(dialog.IsBusy);
+
+            // Escape while busy must not close the dialog.
+            dialog.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.Escape,
+                Source = dialog,
+            });
+            Assert.True(dialog.IsVisible);
+
+            // Rejecting commit keeps dialog open and clears busy state.
+            gate.SetResult(false);
+            await Task.Yield();
+            Assert.False(dialog.IsBusy);
+            Assert.True(dialog.IsVisible);
+        }
+        finally
+        {
+            if (dialog.IsVisible)
+            {
+                dialog.CloseUnanswered();
+            }
+        }
+
+        // Non-dismissible dialog blocks Escape until explicitly completed.
+        var fatal = new MessageDialog(
+            "Startup halted",
+            "Configuration file is unreadable.",
+            [new DialogButton("Quit", "quit", DialogButtonKind.Primary, IsRawLabel: true)],
+            dismissable: false);
+        fatal.Show();
+        try
+        {
+            fatal.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.Escape,
+                Source = fatal,
+            });
+            Assert.True(fatal.IsVisible);
+        }
+        finally
+        {
+            fatal.CloseUnanswered();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task AboutDialog_LaunchesLinksAndSurfacesFailureInResultBanner()
+    {
+        Uri? opened = null;
+        var okDialog = new AboutDialog(new AboutInfo
+        {
+            AppName = "SampleApp",
+            Version = "1.2.3",
+            Description = "A compact sample application.",
+            GitHubUrl = "https://github.com/nao7sep/sample",
+            LaunchUriAsync = uri =>
+            {
+                opened = uri;
+                return Task.FromResult(true);
+            },
+        });
+
+        await okDialog.OpenLinkAsync("https://github.com/nao7sep/sample");
+        Assert.Equal(new Uri("https://github.com/nao7sep/sample"), opened);
+        Assert.False(okDialog.ErrorBanner.IsVisible);
+
+        var failingDialog = new AboutDialog(new AboutInfo
+        {
+            AppName = "SampleApp",
+            Version = "1.2.3",
+            LaunchUriAsync = _ => Task.FromResult(false),
+        });
+
+        await failingDialog.OpenLinkAsync("https://x.com/nao7sep");
+        Assert.True(failingDialog.ErrorBanner.IsVisible);
+        Assert.Contains("https://x.com/nao7sep", failingDialog.ErrorBanner.Message);
+    }
+
+    [AvaloniaFact]
+    public void ShortcutsDialog_BalancesTwoColumnsAndSupportsSingleColumn()
+    {
+        var sections = new[]
+        {
+            new ShortcutSection("Navigation", [
+                new ShortcutEntry("Cmd+1", "First", IsDescriptionRaw: true),
+                new ShortcutEntry("Cmd+2", "Second", IsDescriptionRaw: true),
+            ], IsHeadingRaw: true),
+            new ShortcutSection("Editing", [
+                new ShortcutEntry("Cmd+S", "Save", IsDescriptionRaw: true),
+                new ShortcutEntry("Cmd+Z", "Undo", IsDescriptionRaw: true),
+                new ShortcutEntry("Cmd+Shift+Z", "Redo", IsDescriptionRaw: true),
+            ], IsHeadingRaw: true),
+            new ShortcutSection("App", [
+                new ShortcutEntry("Cmd+,", "Settings", IsDescriptionRaw: true),
+                new ShortcutEntry("Cmd+/", "Shortcuts", IsDescriptionRaw: true),
+            ], IsHeadingRaw: true),
+        };
+
+        var (left, right) = ShortcutsDialog.BalancedSplit(sections);
+        Assert.NotEmpty(left);
+        Assert.NotEmpty(right);
+        Assert.Equal(sections.Length, left.Count + right.Count);
+
+        var oneCol = new ShortcutsDialog("Shortcuts", sections, twoColumns: false);
+        Assert.Equal(540.0, oneCol.DesignedWidth);
+
+        var twoCol = new ShortcutsDialog("Shortcuts", sections, twoColumns: true);
+        Assert.Equal(780.0, twoCol.DesignedWidth);
+    }
+
+    [AvaloniaFact]
+    public async Task DialogBase_SettleForQuitAsyncWaitsForInFlightCommitAndClosesUnanswered()
+    {
+        var gate = new TaskCompletionSource<bool>();
+        var dialog = new BusyTestDialog(gate);
+        dialog.Show();
+        try
+        {
+            var save = dialog.FindFooterButton("save")!;
+            save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(dialog.IsBusy);
+
+            var settleTask = dialog.SettleForQuitAsync();
+            Assert.False(settleTask.IsCompleted);
+
+            gate.SetResult(false);
+            var settled = await settleTask;
+            Assert.True(settled);
+            Assert.False(dialog.IsVisible);
+            Assert.Null(dialog.Result);
+        }
+        finally
+        {
+            if (dialog.IsVisible)
+            {
+                dialog.CloseUnanswered();
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public void NoticeDialog_CreateStartupFailureAppliesBoundsAndShowInTaskbar()
+    {
+        var notice = NoticeDialog.CreateStartupFailure("Launch blocked", "Newer config format found.", "Quit");
+        Assert.True(notice.ShowInTaskbar);
+        Assert.Equal(480.0, notice.DesignedWidth);
+        var quit = notice.FindFooterButton(NoticeDialog.CloseTag);
+        Assert.NotNull(quit);
+        Assert.True(quit!.IsDefault);
+    }
+
+    private sealed class BusyTestDialog : DialogBase
+    {
+        private readonly TaskCompletionSource<bool> _gate;
+
+        public BusyTestDialog(TaskCompletionSource<bool> gate)
+        {
+            _gate = gate;
+            Title = "Busy test";
+            SetBody(new TextBlock { Text = "Saving…" });
+            SetButtons(
+                new DialogButton("Cancel", "cancel", DialogButtonKind.Secondary, IsRawLabel: true),
+                new DialogButton("Save", "save", DialogButtonKind.Primary, IsDefault: true, IsRawLabel: true));
+        }
+
+        protected override Task<bool> TryCommitAsync(string tag) => _gate.Task;
+    }
+}

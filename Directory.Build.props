@@ -1,0 +1,19 @@
+<Project>
+
+  <!-- Shared compiler settings and package metadata across every project in the solution. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+
+    <Authors>Yoshinao Inoguchi</Authors>
+    <Company>Yoshinao Inoguchi</Company>
+    <Product>AppKit</Product>
+    <Copyright>Copyright © 2026 Yoshinao Inoguchi</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+</Project>

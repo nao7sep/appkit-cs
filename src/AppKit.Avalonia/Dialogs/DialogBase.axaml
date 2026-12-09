@@ -1,0 +1,41 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="AppKit.Avalonia.Dialogs.DialogBase"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+    <!-- Optional top chrome band (tabs, toolbar, filter row) -->
+    <ContentPresenter x:Name="BandContent"
+                      Grid.Row="0"
+                      Margin="24,10,24,10"
+                      IsVisible="False" />
+    <Border x:Name="BandSeparator"
+            Grid.Row="1"
+            Height="1"
+            Background="{DynamicResource AppKitSeparatorBrush}"
+            IsVisible="False" />
+
+    <!-- Scrollable dialog body -->
+    <ScrollViewer x:Name="BodyScrollViewer"
+                  Grid.Row="2"
+                  HorizontalScrollBarVisibility="Auto"
+                  VerticalScrollBarVisibility="Auto">
+      <ContentPresenter x:Name="DialogContent"
+                        Margin="24,20,24,20" />
+    </ScrollViewer>
+
+    <!-- Fixed footer band -->
+    <Border x:Name="FooterSeparator"
+            Grid.Row="3"
+            Height="1"
+            Background="{DynamicResource AppKitSeparatorBrush}" />
+    <StackPanel x:Name="ButtonPanel"
+                Grid.Row="4"
+                Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8"
+                Margin="24,14,24,16" />
+  </Grid>
+</Window>

@@ -1,0 +1,15 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+
+# IDE and editor
+.vs/
+.idea/
+*.user
+
+# macOS
+.DS_Store
+
+# Test and coverage reports
+TestResults/
+coverage/
