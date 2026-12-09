@@ -378,7 +378,7 @@ public partial class DialogBase : Window
             return;
         }
 
-        if (_isBusy || (!IsDismissable && e.CloseReason == WindowCloseReason.WindowClosing))
+        if ((_isBusy || !IsDismissable) && e.CloseReason == WindowCloseReason.WindowClosing)
         {
             e.Cancel = true;
             return;
