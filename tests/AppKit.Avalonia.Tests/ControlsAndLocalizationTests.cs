@@ -203,9 +203,48 @@ public sealed class ControlsAndLocalizationTests
     public void AppKitStyles_ProvidesSharedVectorIconGeometries()
     {
         var app = global::Avalonia.Application.Current!;
-        Assert.True(app.TryGetResource("IconMenu", null, out var menu) && menu is global::Avalonia.Media.StreamGeometry);
-        Assert.True(app.TryGetResource("IconClose", null, out var close) && close is global::Avalonia.Media.StreamGeometry);
-        Assert.True(app.TryGetResource("IconExternalLink", null, out var ext) && ext is global::Avalonia.Media.StreamGeometry);
+        string[] chromeIcons = ["IconMenu", "IconClose", "IconExternalLink"];
+        string[] commandIcons =
+        [
+            "IconSettings",
+            "IconFolder",
+            "IconKeyboard",
+            "IconInfo",
+            "IconPlus",
+            "IconTrash",
+            "IconCopy",
+            "IconRefresh",
+            "IconPlay",
+            "IconStop",
+            "IconEye",
+            "IconEyeOff",
+            "IconLock",
+            "IconUnlock",
+            "IconFile",
+            "IconSearch",
+        ];
+
+        foreach (var key in chromeIcons.Concat(commandIcons))
+        {
+            Assert.True(
+                app.TryGetResource(key, null, out var resource),
+                $"Expected AppKitStyles resource '{key}' to resolve.");
+            var geometry = Assert.IsType<global::Avalonia.Media.StreamGeometry>(resource);
+            var bounds = geometry.Bounds;
+            Assert.True(
+                bounds.Width > 0 && bounds.Height > 0,
+                $"Expected '{key}' to parse with non-empty bounds, got {bounds}.");
+        }
+
+        // Standard command icons sit inside a 24x24 viewBox.
+        foreach (var key in commandIcons)
+        {
+            Assert.True(app.TryGetResource(key, null, out var resource));
+            var bounds = ((global::Avalonia.Media.StreamGeometry)resource!).Bounds;
+            Assert.True(
+                bounds.Left >= 0 && bounds.Top >= 0 && bounds.Right <= 24.5 && bounds.Bottom <= 24.5,
+                $"Expected '{key}' to fit within a 24x24 viewBox, got {bounds}.");
+        }
     }
 
     private sealed class BannerHostViewModel : INotifyPropertyChanged

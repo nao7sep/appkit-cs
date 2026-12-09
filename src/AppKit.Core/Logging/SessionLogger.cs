@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -46,7 +47,7 @@ public sealed record SessionLoggerOptions
 /// <summary>
 /// Append-only UTF-8 JSON Lines session logger running on a single dedicated background thread.
 /// Lazily claims <c>&lt;yyyyMMdd-HHmmss-utc&gt;.jsonl</c> via <see cref="FileMode.CreateNew"/> with
-/// random collision suffix and POSIX <c>0600</c> mode, masks credentials on every event, and
+/// sequential collision suffixes (<c>-2</c>, <c>-3</c>, ...) and POSIX <c>0600</c> mode, masks credentials on every event, and
 /// supports pre-open startup buffering plus raw JSONL import (for elevated child processes).
 /// </summary>
 public sealed class SessionLogger : IAppLogger, IDisposable
@@ -432,7 +433,8 @@ public sealed class SessionLogger : IAppLogger, IDisposable
 
     private sealed class SessionFileSink(string logsDirectory, TimeProvider time) : ILogSink
     {
-        private const int MaxCollisionAttempts = 8;
+        private const int MaxSequentialCollisionAttempts = 10_000;
+        private const string LowercaseAlphanumeric = "abcdefghijklmnopqrstuvwxyz0123456789";
         private volatile string? _filePath;
 
         public string? FilePath => _filePath;
@@ -470,11 +472,11 @@ public sealed class SessionLogger : IAppLogger, IDisposable
 
             var stamp = TimestampConventions.FileStamp(time.GetUtcNow());
 
-            for (var attempt = 0; attempt < MaxCollisionAttempts; attempt++)
+            for (var suffix = 1; suffix <= MaxSequentialCollisionAttempts; suffix++)
             {
-                var name = attempt == 0
+                var name = suffix == 1
                     ? $"{stamp}.jsonl"
-                    : $"{stamp}-{IdGenerator.New(8).ToLowerInvariant()}.jsonl";
+                    : $"{stamp}-{suffix}.jsonl";
                 var candidate = Path.Combine(logsDirectory, name);
 
                 try
@@ -485,11 +487,12 @@ public sealed class SessionLogger : IAppLogger, IDisposable
                 }
                 catch (IOException) when (File.Exists(candidate))
                 {
-                    // Concurrent launch in the same second; retry with random suffix.
+                    // Concurrent launch in the same second; retry with next sequential suffix.
                 }
             }
 
-            var fallback = Path.Combine(logsDirectory, $"{stamp}-{IdGenerator.New().ToLowerInvariant()}.jsonl");
+            var fallbackSuffix = RandomNumberGenerator.GetString(LowercaseAlphanumeric, 8);
+            var fallback = Path.Combine(logsDirectory, $"{stamp}-{fallbackSuffix}.jsonl");
             CreateOwnerOnlyFile(fallback, FileMode.OpenOrCreate);
             _filePath = fallback;
             return fallback;

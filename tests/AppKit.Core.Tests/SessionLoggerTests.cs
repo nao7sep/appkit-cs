@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using AppKit.Core.Logging;
 using Xunit;
 
@@ -54,14 +55,24 @@ public sealed class SessionLoggerTests : IDisposable
                 File.GetUnixFileMode(logger1.SessionFilePath!));
         }
 
-        // Second concurrent launch in the same second gets a collision suffix.
+        // Second and third launches in the same second claim sequential -2, -3 suffixes.
         using var logger2 = SessionLogger.Open(logsDir, debugEnabled: true, timeProvider: fixedNow);
         logger2.Debug("app.debug", "Second session");
         logger2.Flush(TimeSpan.FromSeconds(2));
 
         Assert.NotNull(logger2.SessionFilePath);
         Assert.NotEqual(logger1.SessionFilePath, logger2.SessionFilePath);
-        Assert.Contains("20261209-063000-utc-", Path.GetFileName(logger2.SessionFilePath));
+        Assert.Equal("20261209-063000-utc-2.jsonl", Path.GetFileName(logger2.SessionFilePath));
+        Assert.Matches(@"^[a-z0-9-]+\.jsonl$", Path.GetFileName(logger2.SessionFilePath)!);
+        Assert.DoesNotContain("_", Path.GetFileName(logger2.SessionFilePath)!);
+
+        using var logger3 = SessionLogger.Open(logsDir, debugEnabled: true, timeProvider: fixedNow);
+        logger3.Debug("app.debug", "Third session");
+        logger3.Flush(TimeSpan.FromSeconds(2));
+
+        Assert.NotNull(logger3.SessionFilePath);
+        Assert.Equal("20261209-063000-utc-3.jsonl", Path.GetFileName(logger3.SessionFilePath));
+        Assert.Matches(@"^[a-z0-9-]+\.jsonl$", Path.GetFileName(logger3.SessionFilePath)!);
 
         var line = File.ReadAllLines(logger1.SessionFilePath!).Single();
         using var doc = JsonDocument.Parse(line);
@@ -71,6 +82,50 @@ public sealed class SessionLoggerTests : IDisposable
         Assert.Equal("Started with Bearer [REDACTED]", doc.RootElement.GetProperty("message").GetString());
         Assert.Equal("[REDACTED]", doc.RootElement.GetProperty("data").GetProperty("token").GetString());
         Assert.Equal("/Users/test", doc.RootElement.GetProperty("data").GetProperty("path").GetString());
+    }
+
+    [Fact]
+    public async Task SessionLogger_ConcurrentSameSecondLoggersClaimSequentialLowercaseHyphenFilenames()
+    {
+        var fixedNow = new FixedTimeProvider(new DateTimeOffset(2026, 12, 9, 6, 45, 0, TimeSpan.Zero));
+        var logsDir = Path.Combine(_tempDir, "concurrent-logs");
+
+        using var logger1 = SessionLogger.Open(logsDir, debugEnabled: false, timeProvider: fixedNow);
+        using var logger2 = SessionLogger.Open(logsDir, debugEnabled: false, timeProvider: fixedNow);
+
+        using var startGate = new ManualResetEventSlim(false);
+        var ct = TestContext.Current.CancellationToken;
+        var tasks = new[]
+        {
+            Task.Run(() =>
+            {
+                startGate.Wait(ct);
+                logger1.Info("app.start", "Session A");
+                logger1.Flush(TimeSpan.FromSeconds(2));
+            }, ct),
+            Task.Run(() =>
+            {
+                startGate.Wait(ct);
+                logger2.Info("app.start", "Session B");
+                logger2.Flush(TimeSpan.FromSeconds(2));
+            }, ct),
+        };
+
+        startGate.Set();
+        await Task.WhenAll(tasks);
+
+        var fileNames = new[]
+        {
+            Path.GetFileName(logger1.SessionFilePath!),
+            Path.GetFileName(logger2.SessionFilePath!),
+        }.OrderBy(static name => name, StringComparer.Ordinal).ToArray();
+
+        Assert.Equal(["20261209-064500-utc-2.jsonl", "20261209-064500-utc.jsonl"], fileNames);
+        foreach (var fileName in fileNames)
+        {
+            Assert.True(Regex.IsMatch(fileName, @"^[a-z0-9-]+\.jsonl$"), $"Unexpected log filename: {fileName}");
+            Assert.DoesNotContain("_", fileName);
+        }
     }
 
     [Fact]
