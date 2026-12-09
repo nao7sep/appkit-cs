@@ -561,12 +561,20 @@ public sealed class StartupLogHold(TimeProvider? timeProvider = null)
         }
     }
 
-    /// <summary>Flushes buffered entries as JSON Lines to <paramref name="writer"/> (defaults to <see cref="Console.Error"/>).</summary>
-    public void FlushTo(TextWriter? writer = null)
+    /// <summary>
+    /// Flushes buffered entries as JSON Lines to <paramref name="writer"/> (defaults to <see cref="Console.Error"/>),
+    /// skipping <see cref="LogLevel.Debug"/> entries unless <paramref name="includeDebug"/> is <c>true</c>.
+    /// </summary>
+    public void FlushTo(TextWriter? writer = null, bool includeDebug = false)
     {
         var output = writer ?? Console.Error;
         foreach (var entry in TakeAll())
         {
+            if (entry.Level == LogLevel.Debug && !includeDebug)
+            {
+                continue;
+            }
+
             output.WriteLine(SessionLogger.FormatLine(
                 entry.Timestamp,
                 entry.Level,

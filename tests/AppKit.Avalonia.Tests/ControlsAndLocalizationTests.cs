@@ -1,7 +1,10 @@
+using System.ComponentModel;
 using AppKit.Avalonia.Controls;
 using AppKit.Avalonia.I18n;
 using AppKit.Core.I18n;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Xunit;
@@ -14,11 +17,16 @@ public sealed class ControlsAndLocalizationTests
     public void ResultBanner_ShowsClearsAndRaisesDismissed()
     {
         var banner = new ResultBanner();
+        var border = banner.FindControl<Border>("BannerBorder");
+        Assert.NotNull(border);
         Assert.False(banner.IsVisible);
+        Assert.Equal(string.Empty, AutomationProperties.GetName(border!));
 
         banner.Show("Could not open folder", ResultBannerSeverity.Error);
         Assert.True(banner.IsVisible);
         Assert.Equal("Could not open folder", banner.Message);
+        Assert.Equal("Could not open folder", AutomationProperties.GetName(border));
+        Assert.Equal(AutomationLiveSetting.Assertive, AutomationProperties.GetLiveSetting(border));
 
         var dismissed = false;
         banner.Dismissed += (_, _) => dismissed = true;
@@ -30,6 +38,61 @@ public sealed class ControlsAndLocalizationTests
         Assert.True(dismissed);
         Assert.False(banner.IsVisible);
         Assert.Null(banner.Message);
+        Assert.Equal(string.Empty, AutomationProperties.GetName(border));
+
+        // Imperative re-show with the exact same message still works after SetCurrentValue-based Clear().
+        banner.Show("Could not open folder", ResultBannerSeverity.Warning);
+        Assert.True(banner.IsVisible);
+        Assert.Equal("Could not open folder", banner.Message);
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(border));
+    }
+
+    [AvaloniaFact]
+    public void ResultBanner_DismissDoesNotBreakOneWayBinding()
+    {
+        var vm = new BannerHostViewModel { ErrorText = "First failure" };
+        var banner = new ResultBanner
+        {
+            DataContext = vm,
+        };
+        banner.Bind(ResultBanner.MessageProperty, new Binding(nameof(BannerHostViewModel.ErrorText))
+        {
+            Mode = BindingMode.OneWay,
+        });
+
+        var window = new Window { Content = banner };
+        window.Show();
+        try
+        {
+            Assert.True(banner.IsVisible);
+            Assert.Equal("First failure", banner.Message);
+
+            var closeButton = banner.FindControl<Button>("CloseButton");
+            Assert.NotNull(closeButton);
+
+            // Clicking close hides the banner without detaching the OneWay binding.
+            closeButton!.RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.False(banner.IsVisible);
+            Assert.Null(banner.Message);
+
+            // A subsequent ViewModel update re-shows the banner through the intact binding.
+            vm.ErrorText = "Second failure";
+            Assert.True(banner.IsVisible);
+            Assert.Equal("Second failure", banner.Message);
+
+            // Dismissing when the subscriber also resets the VM allows re-showing the same text later.
+            banner.Dismissed += (_, _) => vm.ErrorText = null;
+            closeButton.RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.False(banner.IsVisible);
+
+            vm.ErrorText = "Second failure";
+            Assert.True(banner.IsVisible);
+            Assert.Equal("Second failure", banner.Message);
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     [AvaloniaFact]
@@ -143,5 +206,25 @@ public sealed class ControlsAndLocalizationTests
         Assert.True(app.TryGetResource("IconMenu", null, out var menu) && menu is global::Avalonia.Media.StreamGeometry);
         Assert.True(app.TryGetResource("IconClose", null, out var close) && close is global::Avalonia.Media.StreamGeometry);
         Assert.True(app.TryGetResource("IconExternalLink", null, out var ext) && ext is global::Avalonia.Media.StreamGeometry);
+    }
+
+    private sealed class BannerHostViewModel : INotifyPropertyChanged
+    {
+        private string? _errorText;
+
+        public string? ErrorText
+        {
+            get => _errorText;
+            set
+            {
+                if (!string.Equals(_errorText, value, StringComparison.Ordinal))
+                {
+                    _errorText = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ErrorText)));
+                }
+            }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
     }
 }

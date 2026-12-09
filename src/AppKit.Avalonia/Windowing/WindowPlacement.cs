@@ -19,14 +19,32 @@ public sealed class WindowPlacement
     private readonly Window _window;
     private readonly string _name;
     private readonly IAppLogger? _logger;
+    private readonly Func<Size?> _getFrameSize;
+    private readonly Func<(PixelRect WorkingArea, double Scaling)?> _getScreenWorkArea;
     private (int X, int Y, double Width, double Height)? _normal;
     private bool _closed;
 
     public WindowPlacement(Window window, string name = "main", IAppLogger? logger = null)
+        : this(window, name, logger, getFrameSize: null, getScreenWorkArea: null)
+    {
+    }
+
+    internal WindowPlacement(
+        Window window,
+        string name,
+        IAppLogger? logger,
+        Func<Size?>? getFrameSize,
+        Func<(PixelRect WorkingArea, double Scaling)?>? getScreenWorkArea)
     {
         _window = window ?? throw new ArgumentNullException(nameof(window));
         _name = name;
         _logger = logger;
+        _getFrameSize = getFrameSize ?? (() => _window.FrameSize);
+        _getScreenWorkArea = getScreenWorkArea ?? (() =>
+        {
+            var screen = _window.Screens?.ScreenFromWindow(_window);
+            return screen is null ? null : (screen.WorkingArea, screen.Scaling);
+        });
 
         _window.PositionChanged += OnPositionChanged;
         _window.Resized += OnResized;
@@ -123,11 +141,21 @@ public sealed class WindowPlacement
 
         try
         {
-            var screen = _window.Screens?.ScreenFromWindow(_window);
-            if (screen is not null &&
-                WindowMetrics.IsMaximizedGeometry(new Size(width, height), screen.WorkingArea, screen.Scaling))
+            var screen = _getScreenWorkArea();
+            if (screen is { } target)
             {
-                return;
+                // On macOS, a zoomed window's client Bounds is shorter than the working area by
+                // the title-bar height (~28 DIP), so check the full window frame when available
+                // while still saving the client width/height below.
+                var frameSize = _getFrameSize() is { Width: > 0, Height: > 0 } frame &&
+                                double.IsFinite(frame.Width) &&
+                                double.IsFinite(frame.Height)
+                    ? frame
+                    : new Size(width, height);
+                if (WindowMetrics.IsMaximizedGeometry(frameSize, target.WorkingArea, target.Scaling))
+                {
+                    return;
+                }
             }
         }
         catch

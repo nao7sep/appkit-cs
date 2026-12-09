@@ -99,6 +99,38 @@ public sealed class SessionLoggerTests : IDisposable
     }
 
     [Fact]
+    public void StartupLogHold_FlushToSkipsDebugByDefaultAndIncludesWhenRequested()
+    {
+        var fixedNow = new FixedTimeProvider(new DateTimeOffset(2026, 12, 9, 7, 5, 0, TimeSpan.Zero));
+        var hold = new StartupLogHold(fixedNow);
+        hold.Add(LogLevel.Debug, "startup.probe", "Verbose probe detail");
+        hold.Add(LogLevel.Info, "startup.begin", "Launching app");
+        hold.Add(LogLevel.Warn, "startup.warn", "Fallback path used");
+
+        var defaultOut = new StringWriter();
+        hold.FlushTo(defaultOut);
+        Assert.Equal(0, hold.Count);
+
+        var defaultLines = defaultOut.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(2, defaultLines.Length);
+        Assert.DoesNotContain("startup.probe", defaultOut.ToString());
+        Assert.Contains("startup.begin", defaultLines[0]);
+        Assert.Contains("startup.warn", defaultLines[1]);
+
+        hold.Add(LogLevel.Debug, "startup.probe", "Verbose probe detail");
+        hold.Add(LogLevel.Error, "startup.abort", "Fatal startup error");
+
+        var debugOut = new StringWriter();
+        hold.FlushTo(debugOut, includeDebug: true);
+        Assert.Equal(0, hold.Count);
+
+        var debugLines = debugOut.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(2, debugLines.Length);
+        Assert.Contains("startup.probe", debugLines[0]);
+        Assert.Contains("startup.abort", debugLines[1]);
+    }
+
+    [Fact]
     public void SessionLogger_HandlesUnserializableDataWithWarningFallback()
     {
         var output = new StringWriter();

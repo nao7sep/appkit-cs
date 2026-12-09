@@ -73,8 +73,8 @@ public partial class ResultBanner : UserControl
         Message = message;
     }
 
-    /// <summary>Clears the message and hides the banner.</summary>
-    public void Clear() => Message = null;
+    /// <summary>Clears the message and hides the banner without detaching an active binding.</summary>
+    public void Clear() => SetCurrentValue(MessageProperty, null);
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -109,6 +109,7 @@ public partial class ResultBanner : UserControl
         BannerBorder.Classes.Set("warning", Severity == ResultBannerSeverity.Warning);
         BannerBorder.Classes.Set("info", Severity == ResultBannerSeverity.Info);
 
+        AutomationProperties.SetName(BannerBorder, Message ?? string.Empty);
         AutomationProperties.SetLiveSetting(
             BannerBorder,
             Severity == ResultBannerSeverity.Error
