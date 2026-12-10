@@ -1,14 +1,20 @@
+using System.Security.Cryptography;
 using System.Text;
 
 namespace AppKit.Core.Storage;
 
 /// <summary>
-/// Atomic sibling-staged file publication following the <c>&lt;stem&gt;-&lt;id&gt;.tmp</c> role-extension
-/// grammar: stages UTF-8 (no BOM) or raw bytes beside the target with POSIX <c>0600</c> creation mode,
+/// Atomic sibling-staged file publication using <c>&lt;fileName&gt;.&lt;id&gt;.tmp</c> sibling temps:
+/// stages UTF-8 (no BOM) or raw bytes beside the target with POSIX <c>0600</c> creation mode,
 /// flushes to disk, preserves existing POSIX permissions on replacement, and atomically publishes.
 /// </summary>
 public static class AtomicFile
 {
+    private const string TempTokenAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+
+    /// <summary>Fixed length of the lowercase alphanumeric discriminator token in sibling temp filenames.</summary>
+    public const int TempTokenLength = 16;
+
     private static readonly UTF8Encoding s_utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private const UnixFileMode OwnerReadWrite = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
@@ -122,26 +128,26 @@ public static class AtomicFile
         }
     }
 
-    /// <summary>Builds a sibling temp path following <c>&lt;stem&gt;-&lt;nanoid&gt;.tmp</c>.</summary>
+    /// <summary>
+    /// Builds a sibling temp path preserving the target's full filename and ending in <c>.tmp</c>:
+    /// <c>&lt;fileName&gt;.&lt;16-char lowercase [a-z0-9]&gt;.tmp</c>.
+    /// </summary>
     public static string TempPathFor(string targetPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(targetPath);
         var directory = Path.GetDirectoryName(targetPath) ?? string.Empty;
-        var stem = Path.GetFileNameWithoutExtension(targetPath);
-        if (string.IsNullOrEmpty(stem))
-        {
-            stem = Path.GetFileName(targetPath);
-        }
-
-        var name = $"{stem}-{IdGenerator.New()}.tmp";
+        var fileName = Path.GetFileName(targetPath);
+        var token = RandomNumberGenerator.GetString(TempTokenAlphabet, TempTokenLength);
+        var name = $"{fileName}.{token}.tmp";
         return string.IsNullOrEmpty(directory) ? name : Path.Combine(directory, name);
     }
 
     /// <summary>
-    /// Returns true when <paramref name="fileName"/> matches the sibling temp naming grammar
-    /// (<c>&lt;stem&gt;-&lt;21-char NanoId&gt;.tmp</c>), optionally restricted to a specific <paramref name="stem"/>.
+    /// Returns true when <paramref name="fileName"/> matches the sibling temp naming shape
+    /// (<c>&lt;targetFileName&gt;.&lt;16-char lowercase [a-z0-9]&gt;.tmp</c>), optionally restricted
+    /// to a specific <paramref name="targetFileName"/> (compared case-insensitively).
     /// </summary>
-    public static bool IsTempName(string fileName, string? stem = null)
+    public static bool IsTempName(string fileName, string? targetFileName = null)
     {
         if (string.IsNullOrEmpty(fileName) ||
             !fileName.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
@@ -150,31 +156,35 @@ public static class AtomicFile
         }
 
         var body = fileName.AsSpan(0, fileName.Length - 4);
-        const int idLen = IdGenerator.DefaultLength;
-
-        if (stem is not null)
-        {
-            if (body.Length != stem.Length + 1 + idLen ||
-                !body.StartsWith(stem, StringComparison.OrdinalIgnoreCase) ||
-                body[stem.Length] != '-')
-            {
-                return false;
-            }
-
-            return IsUrlSafeNanoId(body[(stem.Length + 1)..]);
-        }
-
-        if (body.Length <= idLen + 1 || body[^(idLen + 1)] != '-')
+        const int suffixLen = TempTokenLength + 1;
+        if (body.Length <= suffixLen)
         {
             return false;
         }
 
-        return IsUrlSafeNanoId(body[^idLen..]);
+        var dotIndex = body.Length - suffixLen;
+        if (body[dotIndex] != '.')
+        {
+            return false;
+        }
+
+        if (!IsLowerAlnumToken(body[(dotIndex + 1)..]))
+        {
+            return false;
+        }
+
+        var prefix = body[..dotIndex];
+        if (targetFileName is not null)
+        {
+            return prefix.Equals(targetFileName.AsSpan(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        return !prefix.IsEmpty;
     }
 
-    private static bool IsUrlSafeNanoId(ReadOnlySpan<char> span)
+    private static bool IsLowerAlnumToken(ReadOnlySpan<char> span)
     {
-        if (span.Length != IdGenerator.DefaultLength)
+        if (span.Length != TempTokenLength)
         {
             return false;
         }
@@ -182,10 +192,7 @@ public static class AtomicFile
         for (var i = 0; i < span.Length; i++)
         {
             var c = span[i];
-            var valid = (c >= 'A' && c <= 'Z') ||
-                        (c >= 'a' && c <= 'z') ||
-                        (c >= '0' && c <= '9') ||
-                        c is '_' or '-';
+            var valid = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
             if (!valid)
             {
                 return false;
@@ -195,13 +202,13 @@ public static class AtomicFile
         return true;
     }
 
-    /// <summary>Best-effort removal of stranded sibling <c>*.tmp</c> files matching any stem in <paramref name="stems"/>.</summary>
-    public static void SweepLeftoverTemps(string directory, IReadOnlyCollection<string> stems)
+    /// <summary>Best-effort removal of stranded sibling <c>*.tmp</c> files matching any filename in <paramref name="targetFileNames"/>.</summary>
+    public static void SweepLeftoverTemps(string directory, IReadOnlyCollection<string> targetFileNames)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
-        ArgumentNullException.ThrowIfNull(stems);
+        ArgumentNullException.ThrowIfNull(targetFileNames);
 
-        if (stems.Count == 0 || !Directory.Exists(directory))
+        if (targetFileNames.Count == 0 || !Directory.Exists(directory))
         {
             return;
         }
@@ -211,9 +218,9 @@ public static class AtomicFile
             foreach (var path in Directory.EnumerateFiles(directory, "*.tmp"))
             {
                 var name = Path.GetFileName(path);
-                foreach (var stem in stems)
+                foreach (var targetFileName in targetFileNames)
                 {
-                    if (IsTempName(name, stem))
+                    if (IsTempName(name, targetFileName))
                     {
                         TryDelete(path);
                         break;

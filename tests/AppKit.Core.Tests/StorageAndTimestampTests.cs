@@ -116,13 +116,21 @@ public sealed class StorageAndTimestampTests : IDisposable
         Assert.Throws<IOException>(() => AtomicFile.CopyNew(target, copyDest));
 
         var generatedTempName = Path.GetFileName(AtomicFile.TempPathFor(target));
-        Assert.True(AtomicFile.IsTempName(generatedTempName, "config"));
+        Assert.Matches($"^config\\.json\\.[a-z0-9]{{{AtomicFile.TempTokenLength}}}\\.tmp$", generatedTempName);
+        Assert.True(AtomicFile.IsTempName(generatedTempName, "config.json"));
+        Assert.False(AtomicFile.IsTempName(generatedTempName, "config.txt"));
         Assert.True(AtomicFile.IsTempName(generatedTempName));
-        // Strict 21-char NanoId check: other stems or short discriminators must never match.
-        Assert.False(AtomicFile.IsTempName("config-abc123.tmp", "config"));
-        Assert.False(AtomicFile.IsTempName($"notes-archive-{IdGenerator.New()}.tmp", "notes"));
-        Assert.False(AtomicFile.IsTempName("notes-x.tmp", "notes"));
-        Assert.False(AtomicFile.IsTempName("config.json.tmp", "config"));
+        // Strict 16-char lowercase alphanumeric token check: other files or short/mixed tokens must never match.
+        Assert.False(AtomicFile.IsTempName("config.json.abc123.tmp", "config.json"));
+        Assert.False(AtomicFile.IsTempName("config.json.UPPERCASE1234567.tmp", "config.json"));
+        Assert.False(AtomicFile.IsTempName("notes.txt.a1b2c3d4e5f6g7h8.tmp", "config.json"));
+        Assert.False(AtomicFile.IsTempName("config.json.tmp", "config.json"));
+
+        var jpgTemp = Path.GetFileName(AtomicFile.TempPathFor(Path.Combine(_tempDir, "photo.jpg")));
+        var jsonTemp = Path.GetFileName(AtomicFile.TempPathFor(Path.Combine(_tempDir, "photo.json")));
+        Assert.True(AtomicFile.IsTempName(jpgTemp, "photo.jpg"));
+        Assert.False(AtomicFile.IsTempName(jpgTemp, "photo.json"));
+        Assert.True(AtomicFile.IsTempName(jsonTemp, "photo.json"));
     }
 
     [Fact]
