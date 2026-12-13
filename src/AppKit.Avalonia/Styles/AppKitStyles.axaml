@@ -48,8 +48,8 @@
 
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="AppKitDangerBrush" Color="#DC2626" />
-          <SolidColorBrush x:Key="AppKitDangerHoverBrush" Color="#EF4444" />
-          <SolidColorBrush x:Key="AppKitDangerPressedBrush" Color="#B91C1C" />
+          <SolidColorBrush x:Key="AppKitDangerHoverBrush" Color="#B91C1C" />
+          <SolidColorBrush x:Key="AppKitDangerPressedBrush" Color="#991B1B" />
           <SolidColorBrush x:Key="AppKitDangerTextBrush" Color="#FB7185" />
           <SolidColorBrush x:Key="AppKitDangerSurfaceBrush" Color="#2C1418" />
 
@@ -88,8 +88,8 @@
           </ResourceDictionary>
           <ResourceDictionary x:Key="Dark">
             <SolidColorBrush x:Key="ButtonBackground" Color="#DC2626" />
-            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#EF4444" />
-            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#B91C1C" />
+            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#B91C1C" />
+            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#991B1B" />
             <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#DC2626" />
           </ResourceDictionary>
         </ResourceDictionary.ThemeDictionaries>
@@ -102,7 +102,7 @@
   </Style>
 
   <Style Selector="Button.destructive:disabled">
-    <Setter Property="Opacity" Value="0.45" />
+    <Setter Property="Opacity" Value="0.55" />
   </Style>
 
   <!-- Quiet borderless button for toolbar/menu triggers. -->
