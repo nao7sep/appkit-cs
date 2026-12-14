@@ -1,0 +1,108 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read targeted .NET version
+        id: dotnet
+        shell: bash
+        run: echo "version=$(sed -nE 's|.*<TargetFramework>net([0-9]+\.[0-9]+)</TargetFramework>.*|\1|p' Directory.Build.props | head -n 1).x" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ steps.dotnet.outputs.version }}
+
+      - name: Verify tag matches Directory.Build.props version
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="$(sed -nE 's|.*<Version>([^<]+)</Version>.*|\1|p' Directory.Build.props | head -n 1)"
+          if [ -z "$version" ]; then
+            echo "::error::Could not read <Version> from Directory.Build.props"
+            exit 1
+          fi
+          expected_tag="v${version}"
+          if [ "$RELEASE_TAG" != "$expected_tag" ]; then
+            echo "::error::Tag ${RELEASE_TAG} does not match Directory.Build.props version ${version} (expected ${expected_tag})."
+            exit 1
+          fi
+
+      - name: Build (Release)
+        run: dotnet build -c Release
+
+      - name: Test (Release)
+        run: dotnet test -c Release --no-build
+
+  release:
+    needs: verify
+    permissions:
+      contents: write
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read targeted .NET version
+        id: dotnet
+        shell: bash
+        run: echo "version=$(sed -nE 's|.*<TargetFramework>net([0-9]+\.[0-9]+)</TargetFramework>.*|\1|p' Directory.Build.props | head -n 1).x" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ steps.dotnet.outputs.version }}
+
+      - name: Verify tag matches Directory.Build.props version
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="$(sed -nE 's|.*<Version>([^<]+)</Version>.*|\1|p' Directory.Build.props | head -n 1)"
+          if [ -z "$version" ]; then
+            echo "::error::Could not read <Version> from Directory.Build.props"
+            exit 1
+          fi
+          expected_tag="v${version}"
+          if [ "$RELEASE_TAG" != "$expected_tag" ]; then
+            echo "::error::Tag ${RELEASE_TAG} does not match Directory.Build.props version ${version} (expected ${expected_tag})."
+            exit 1
+          fi
+
+      - name: Build (Release)
+        run: dotnet build -c Release
+
+      - name: Test (Release)
+        run: dotnet test -c Release --no-build
+
+      - name: Pack NuGet packages for inspection
+        run: dotnet pack -c Release --no-build -o dist
+
+      - name: Attach to draft release
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          draft: true
+          prerelease: false
+          fail_on_unmatched_files: true
+          body: |
+            **appkit-cs ${{ github.ref_name }}**
+
+            Personal internal shared .NET 10 and Avalonia 12 foundation (`AppKit.Core` and `AppKit.Avalonia`) for Yoshinao Inoguchi's desktop and CLI applications, published openly for transparency and reproducible sibling-checkout builds.
+
+            The attached `.nupkg` archives are packed from the Release build for inspection of the packaged contents.
+          files: dist/*.nupkg

@@ -13,6 +13,8 @@
     <Product>AppKit</Product>
     <Copyright>Copyright © 2026 Yoshinao Inoguchi</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/nao7sep/appkit-cs</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
     <Version>1.0.0</Version>
   </PropertyGroup>
 

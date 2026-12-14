@@ -1,6 +1,7 @@
 # Build output
 [Bb]in/
 [Oo]bj/
+dist/
 
 # IDE and editor
 .vs/
