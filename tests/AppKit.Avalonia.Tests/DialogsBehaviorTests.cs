@@ -411,11 +411,13 @@ public sealed class DialogsBehaviorTests
                 var disabledButton = new Button { Content = "Disabled", IsEnabled = false };
                 var accentButton = new Button { Content = "Accent" };
                 accentButton.Classes.Add("accent");
+                var disabledAccentButton = new Button { Content = "DisabledAccent", IsEnabled = false };
+                disabledAccentButton.Classes.Add("accent");
                 var host = new Window
                 {
                     Width = 320,
-                    Height = 160,
-                    Content = new StackPanel { Children = { plainButton, disabledButton, accentButton } },
+                    Height = 200,
+                    Content = new StackPanel { Children = { plainButton, disabledButton, accentButton, disabledAccentButton } },
                 };
                 host.Show();
                 try
@@ -424,6 +426,12 @@ public sealed class DialogsBehaviorTests
                     Assert.NotEqual(Colors.White, plainFg.Color);
                     var disabledFg = Assert.IsAssignableFrom<ISolidColorBrush>(disabledButton.Foreground);
                     Assert.NotEqual(Colors.White, disabledFg.Color);
+                    var disabledPresenter = disabledButton.GetVisualDescendants()
+                        .OfType<ContentPresenter>()
+                        .FirstOrDefault(c => string.Equals(c.Name, "PART_ContentPresenter", StringComparison.Ordinal));
+                    Assert.NotNull(disabledPresenter);
+                    Assert.NotEqual(Colors.White, Assert.IsAssignableFrom<ISolidColorBrush>(TextElement.GetForeground(disabledPresenter!)).Color);
+
                     var lightAccentFg = Assert.IsAssignableFrom<ISolidColorBrush>(accentButton.Foreground);
                     Assert.Equal(Colors.White, lightAccentFg.Color);
                     var accentPresenter = accentButton.GetVisualDescendants()
@@ -432,10 +440,17 @@ public sealed class DialogsBehaviorTests
                     Assert.NotNull(accentPresenter);
                     Assert.Equal(Colors.White, Assert.IsAssignableFrom<ISolidColorBrush>(TextElement.GetForeground(accentPresenter!)).Color);
 
+                    var disabledAccentPresenter = disabledAccentButton.GetVisualDescendants()
+                        .OfType<ContentPresenter>()
+                        .FirstOrDefault(c => string.Equals(c.Name, "PART_ContentPresenter", StringComparison.Ordinal));
+                    Assert.NotNull(disabledAccentPresenter);
+                    Assert.NotEqual(Colors.White, Assert.IsAssignableFrom<ISolidColorBrush>(TextElement.GetForeground(disabledAccentPresenter!)).Color);
+
                     app.RequestedThemeVariant = ThemeVariant.Dark;
                     var darkAccentFg = Assert.IsAssignableFrom<ISolidColorBrush>(accentButton.Foreground);
                     Assert.Equal(Color.Parse("#111114"), darkAccentFg.Color);
                     Assert.Equal(Color.Parse("#111114"), Assert.IsAssignableFrom<ISolidColorBrush>(TextElement.GetForeground(accentPresenter!)).Color);
+                    Assert.NotEqual(Color.Parse("#111114"), Assert.IsAssignableFrom<ISolidColorBrush>(TextElement.GetForeground(disabledAccentPresenter!)).Color);
                 }
                 finally
                 {

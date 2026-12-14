@@ -36,7 +36,6 @@
           <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF" />
           <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFF" />
           <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="AccentButtonForegroundDisabled" Color="#FFFFFF" />
           <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#646B78" />
           <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#646B78" />
           <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#646B78" />
@@ -62,7 +61,6 @@
           <SolidColorBrush x:Key="AccentButtonForeground" Color="#111114" />
           <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#111114" />
           <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#111114" />
-          <SolidColorBrush x:Key="AccentButtonForegroundDisabled" Color="#111114" />
           <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#9CA3AF" />
           <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#9CA3AF" />
           <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#9CA3AF" />
@@ -93,20 +91,17 @@
     Always target the button and its /template/ ContentPresenter directly.
   -->
 
-  <!-- Accent buttons use dark ink on bright dark-mode accents and white ink on light-mode accents. -->
-  <Style Selector="Button.accent">
+  <!-- Accent buttons use dark ink on bright dark-mode accents and white ink on light-mode accents (leaving disabled accent buttons on FluentTheme's disabled surface/foreground). -->
+  <Style Selector="Button.accent:not(:disabled)">
     <Setter Property="Foreground" Value="{DynamicResource AppKitAccentForegroundBrush}" />
   </Style>
-  <Style Selector="Button.accent /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button.accent:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="TextElement.Foreground" Value="{DynamicResource AppKitAccentForegroundBrush}" />
   </Style>
   <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="TextElement.Foreground" Value="{DynamicResource AppKitAccentForegroundBrush}" />
   </Style>
   <Style Selector="Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="TextElement.Foreground" Value="{DynamicResource AppKitAccentForegroundBrush}" />
-  </Style>
-  <Style Selector="Button.accent:disabled /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="TextElement.Foreground" Value="{DynamicResource AppKitAccentForegroundBrush}" />
   </Style>
 
