@@ -134,6 +134,61 @@ public sealed class StorageAndTimestampTests : IDisposable
     }
 
     [Fact]
+    public void AtomicFile_SweepLeftoverTempsRemovesMatchingTempsAndPreservesOtherFiles()
+    {
+        var sweepDir = Path.Combine(_tempDir, "sweep");
+        Directory.CreateDirectory(sweepDir);
+
+        var liveConfig = Path.Combine(sweepDir, "config.json");
+        var liveOther = Path.Combine(sweepDir, "other.json");
+        AtomicFile.WriteAllText(liveConfig, "{\"live\":true}\n");
+        AtomicFile.WriteAllText(liveOther, "{\"other\":true}\n");
+
+        var matchingTemp1 = AtomicFile.TempPathFor(liveConfig);
+        var matchingTemp2 = AtomicFile.TempPathFor(liveConfig);
+        var otherTargetTemp = AtomicFile.TempPathFor(liveOther);
+        var stemOnlyTemp = Path.Combine(sweepDir, "config.0123456789abcdef.tmp");
+        var shortTokenTemp = Path.Combine(sweepDir, "config.json.abc123.tmp");
+        var uppercaseTokenTemp = Path.Combine(sweepDir, "config.json.UPPERCASE1234567.tmp");
+        var bareTmpFile = Path.Combine(sweepDir, "config.json.tmp");
+        var backupFile = Path.Combine(sweepDir, "config.json.bak");
+
+        foreach (var file in new[]
+        {
+            matchingTemp1,
+            matchingTemp2,
+            otherTargetTemp,
+            stemOnlyTemp,
+            shortTokenTemp,
+            uppercaseTokenTemp,
+            bareTmpFile,
+            backupFile,
+        })
+        {
+            File.WriteAllText(file, "temp-or-sidecar");
+        }
+
+        // Empty target list or missing directory must be safe no-ops.
+        AtomicFile.SweepLeftoverTemps(sweepDir, []);
+        AtomicFile.SweepLeftoverTemps(Path.Combine(_tempDir, "missing-dir"), ["config.json"]);
+        Assert.True(File.Exists(matchingTemp1));
+
+        AtomicFile.SweepLeftoverTemps(sweepDir, ["config.json"]);
+
+        Assert.False(File.Exists(matchingTemp1));
+        Assert.False(File.Exists(matchingTemp2));
+        Assert.True(File.Exists(liveConfig));
+        Assert.Equal("{\"live\":true}\n", File.ReadAllText(liveConfig));
+        Assert.True(File.Exists(liveOther));
+        Assert.True(File.Exists(otherTargetTemp));
+        Assert.True(File.Exists(stemOnlyTemp));
+        Assert.True(File.Exists(shortTokenTemp));
+        Assert.True(File.Exists(uppercaseTokenTemp));
+        Assert.True(File.Exists(bareTmpFile));
+        Assert.True(File.Exists(backupFile));
+    }
+
+    [Fact]
     public void FileHeader_ValidatesJsonAndTomlHeadersAndHandlesNewerVersions()
     {
         var format = new FileFormat("daynote", "config", 1);
