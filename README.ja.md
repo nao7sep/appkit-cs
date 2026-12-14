@@ -10,8 +10,8 @@
 
 | プロジェクト | 依存関係 | 主な内容 |
 | --- | --- | --- |
-| `src/AppKit.Core` | 純粋な .NET 10（外部 NuGet・UI 依存なし） | 暗号論的 NanoId（`IdGenerator`）、10 言語対応 i18n（`Languages`, `ComputerLanguages`, `LanguageOption`, `Plural`, `Catalogue`, `Message`, `QuotedValue`, `Translator`, `Localizer`）、JSONL セッションログと診断（`SessionLogger`, `SessionLoggerOptions`, `IAppLogger`, `ILogSink`, `LogLevel`, `TextWriterLogSink`, `StartupLogHold`, `CredentialMask`, `ErrorDiagnostic`）、ストレージ基盤（`StorageRoot`, `AtomicFile`, `FileHeader`, `FileFormat`, `NewerFormatException`, `UnreadableStoreException`, `TimestampConventions`, `UtcMillisDateTimeOffsetConverter`）、Unicode テキスト整形・書記素単位の省略（`TextCleanup`）、クロスプラットフォームのファイルマネージャー起動（`ExternalLaunch`） |
-| `src/AppKit.Avalonia` | Avalonia 12.1.6（`Avalonia.Desktop`, `Avalonia.Themes.Fluent`, `Avalonia.Fonts.Inter`）, SkiaSharp 4.156.0 + `AppKit.Core` | 最小限の Fluent 基準スタイルと線画アイコン（`AppKitStyles`, `ThemeResources`）、`ResultBanner`、macOS IME・絵文字ピッカー対策（`ComposingTextBox`, `MacOsTextInputMethodClient`, `BackgroundTextInput`）、動的再翻訳アタッチドプロパティー（`Localized`）、モーダルダイアログ（`DialogBase`, `ConfirmDialog`, `NoticeDialog`, `MessageDialog`, `AboutDialog`, `ShortcutsDialog`）、macOS プラットフォーム連携（`MacMenuBar`, `SessionEnd`, `MacDisplayWake`, `AppKitLanguageAlign`）、ウインドウ制御（`AppTheme`, `UiFont`, `WindowMetrics`, `WindowPlacement`, `WindowActivation`, `CloseWindowShortcut`, `SplitterKeyboard`） |
+| `src/AppKit.Core` | 純粋な .NET 10（外部 NuGet・UI 依存なし） | 暗号論的 NanoId（`IdGenerator`）、10 言語対応 i18n（`Languages`, `ComputerLanguages`, `LanguageOption`, `Plural`, `Catalogue`, `Message`, `QuotedValue`, `Translator`, `Localizer`）、JSONL セッションログと診断（`SessionLogger`, `SessionLoggerOptions`, `IAppLogger`, `ILogSink`, `LogLevel`, `TextWriterLogSink`, `StartupLogHold`, `CredentialMask`, `ErrorDiagnostic`）、ストレージ基盤（`StorageRoot`, `AtomicFile`, `FileHeader`, `FileFormat`, `NewerFormatException`, `UnreadableStoreException`, `UtcTimestamps`, `UtcMillisDateTimeOffsetConverter`）、Unicode テキスト整形・書記素単位の省略（`TextCleanup`）、クロスプラットフォームのファイルマネージャー起動（`ExternalLaunch`） |
+| `src/AppKit.Avalonia` | Avalonia 12.1.6（`Avalonia.Desktop`, `Avalonia.Themes.Fluent`, `Avalonia.Fonts.Inter`）, SkiaSharp 4.156.0 + `AppKit.Core` | 最小限の Fluent 基準スタイルと線画アイコン（`AppKitStyles`, `ThemeResources`）、`ResultBanner`、macOS IME・絵文字ピッカー対策（`ComposingTextBox`, `MacOsTextInputMethodClient`, `BackgroundTextInput`）、動的再翻訳アタッチドプロパティ（`Localized`）、モーダルダイアログ（`DialogBase`, `ConfirmDialog`, `NoticeDialog`, `MessageDialog`, `AboutDialog`, `ShortcutsDialog`）、macOS プラットフォーム連携（`MacMenuBar`, `SessionEnd`, `MacDisplayWake`, `AppKitLanguageAlign`）、ウインドウ制御（`AppTheme`, `UiFont`, `WindowMetrics`, `WindowPlacement`, `WindowActivation`, `CloseWindowShortcut`, `SplitterKeyboard`） |
 
 ## 隣接チェックアウトからの利用
 
@@ -33,13 +33,13 @@ dotnet test
 
 変更履歴は [CHANGELOG.md](CHANGELOG.md)（英語）をご覧ください。
 
-## License
+## ライセンス
 
 [MIT License](LICENSE) © 2026 Yoshinao Inoguchi
 
-## Links
+## リンク
 
-- **Repository:** [nao7sep/appkit-cs](https://github.com/nao7sep/appkit-cs)
-- **Developer:** Yoshinao Inoguchi
-- **Email:** [yoshinao@inoguchi.com](mailto:yoshinao@inoguchi.com)
-- **X:** [@nao7sep](https://x.com/nao7sep)
+- **GitHub：** [nao7sep/appkit-cs](https://github.com/nao7sep/appkit-cs)
+- **開発者：** Yoshinao Inoguchi
+- **メール：** [yoshinao@inoguchi.com](mailto:yoshinao@inoguchi.com)
+- **X：** [@nao7sep](https://x.com/nao7sep)

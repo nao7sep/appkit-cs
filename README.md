@@ -10,7 +10,7 @@ Shared .NET 10 and Avalonia 12 foundation for desktop and CLI applications, spli
 
 | Project | Dependencies | Contents |
 | --- | --- | --- |
-| `src/AppKit.Core` | Pure .NET 10 (zero third-party NuGet or UI dependencies) | Cryptographic NanoId (`IdGenerator`), 10-language i18n (`Languages`, `ComputerLanguages`, `LanguageOption`, `Plural`, `Catalogue`, `Message`, `QuotedValue`, `Translator`, `Localizer`), JSONL session logging & diagnostics (`SessionLogger`, `SessionLoggerOptions`, `IAppLogger`, `ILogSink`, `LogLevel`, `TextWriterLogSink`, `StartupLogHold`, `CredentialMask`, `ErrorDiagnostic`), storage primitives (`StorageRoot`, `AtomicFile`, `FileHeader`, `FileFormat`, `NewerFormatException`, `UnreadableStoreException`, `TimestampConventions`, `UtcMillisDateTimeOffsetConverter`), Unicode text cleanup & grapheme truncation (`TextCleanup`), cross-platform file-manager reveal (`ExternalLaunch`) |
+| `src/AppKit.Core` | Pure .NET 10 (zero third-party NuGet or UI dependencies) | Cryptographic NanoId (`IdGenerator`), 10-language i18n (`Languages`, `ComputerLanguages`, `LanguageOption`, `Plural`, `Catalogue`, `Message`, `QuotedValue`, `Translator`, `Localizer`), JSONL session logging & diagnostics (`SessionLogger`, `SessionLoggerOptions`, `IAppLogger`, `ILogSink`, `LogLevel`, `TextWriterLogSink`, `StartupLogHold`, `CredentialMask`, `ErrorDiagnostic`), storage primitives (`StorageRoot`, `AtomicFile`, `FileHeader`, `FileFormat`, `NewerFormatException`, `UnreadableStoreException`, `UtcTimestamps`, `UtcMillisDateTimeOffsetConverter`), Unicode text cleanup & grapheme truncation (`TextCleanup`), cross-platform file-manager reveal (`ExternalLaunch`) |
 | `src/AppKit.Avalonia` | Avalonia 12.1.6 (`Avalonia.Desktop`, `Avalonia.Themes.Fluent`, `Avalonia.Fonts.Inter`), SkiaSharp 4.156.0 + `AppKit.Core` | Minimal Fluent baseline styles & stroke-based icons (`AppKitStyles`, `ThemeResources`), `ResultBanner`, macOS IME & Emoji picker fixes (`ComposingTextBox`, `MacOsTextInputMethodClient`, `BackgroundTextInput`), live-retranslating attached properties (`Localized`), modal dialogs (`DialogBase`, `ConfirmDialog`, `NoticeDialog`, `MessageDialog`, `AboutDialog`, `ShortcutsDialog`), macOS platform interop (`MacMenuBar`, `SessionEnd`, `MacDisplayWake`, `AppKitLanguageAlign`), and windowing (`AppTheme`, `UiFont`, `WindowMetrics`, `WindowPlacement`, `WindowActivation`, `CloseWindowShortcut`, `SplitterKeyboard`) |
 
 ## Consuming as a sibling checkout
@@ -39,7 +39,7 @@ See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ## Links
 
-- **Repository:** [nao7sep/appkit-cs](https://github.com/nao7sep/appkit-cs)
+- **GitHub:** [nao7sep/appkit-cs](https://github.com/nao7sep/appkit-cs)
 - **Developer:** Yoshinao Inoguchi
 - **Email:** [yoshinao@inoguchi.com](mailto:yoshinao@inoguchi.com)
 - **X:** [@nao7sep](https://x.com/nao7sep)

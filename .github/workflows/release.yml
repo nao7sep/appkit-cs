@@ -109,7 +109,7 @@ jobs:
           prerelease: false
           fail_on_unmatched_files: true
           body: |
-            **appkit-cs ${{ github.ref_name }}** ([README](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.md) · [日本語](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.ja.md))
+            **appkit-cs ${{ github.ref_name }}** ([English](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.md), [日本語](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.ja.md))
 
             Personal internal shared .NET 10 and Avalonia 12 foundation (`AppKit.Core` and `AppKit.Avalonia`) for Yoshinao Inoguchi's desktop and CLI applications, published openly for transparency and reproducible sibling-checkout builds.
 
