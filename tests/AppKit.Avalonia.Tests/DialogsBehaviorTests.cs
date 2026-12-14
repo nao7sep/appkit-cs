@@ -175,7 +175,7 @@ public sealed class DialogsBehaviorTests
         Assert.Equal(new Uri("https://github.com/example/sample"), opened);
         Assert.False(okDialog.ErrorBanner.IsVisible);
 
-        // Omitting optional XUrl / Email / Copyright / License renders no personal default links, email row, or notices.
+        // Omitting optional XUrl / Email / Copyright / License renders no personal default links or notices.
         var minimal = new AboutDialog(new AboutInfo
         {
             AppName = "MinimalApp",
@@ -186,8 +186,7 @@ public sealed class DialogsBehaviorTests
         {
             Assert.Null(FindVisualOrLogical<Button>(minimal, "XLinkButton"));
             Assert.Null(FindVisualOrLogical<Button>(minimal, "GitHubLinkButton"));
-            Assert.Null(FindVisualOrLogical<SelectableTextBlock>(minimal, "EmailTextBlock"));
-            Assert.Null(FindVisualOrLogical<Button>(minimal, "CopyEmailButton"));
+            Assert.Null(FindVisualOrLogical<Button>(minimal, "EmailLinkButton"));
         }
         finally
         {
@@ -211,13 +210,10 @@ public sealed class DialogsBehaviorTests
     }
 
     [AvaloniaFact]
-    public async Task AboutDialog_RendersSelectableEmailAndCopiesWithoutLaunchingMailtoUri()
+    public async Task AboutDialog_RendersUniformExternalLinkButtonsIncludingMailtoEmail()
     {
         var launchedUris = new List<Uri>();
-        string? copiedText = null;
-        Action? scheduledReset = null;
-        TimeSpan? scheduledDelay = null;
-        var timerSpy = new DisposableTimerSpy();
+        var shouldFail = false;
 
         var dialog = new AboutDialog(new AboutInfo
         {
@@ -226,264 +222,46 @@ public sealed class DialogsBehaviorTests
             Description = "A compact sample application.",
             GitHubUrl = "https://github.com/example/sample",
             XUrl = "https://x.com/example",
-            Email = "yoshinao@inoguchi.com",
+            Email = "  yoshinao@inoguchi.com  ",
             Copyright = "Copyright © 2026 Example",
             License = "MIT License",
             LaunchUriAsync = uri =>
             {
                 launchedUris.Add(uri);
-                return Task.FromResult(true);
+                return Task.FromResult(!shouldFail);
             },
-            CopyTextAsync = text =>
-            {
-                copiedText = text;
-                return Task.CompletedTask;
-            },
-        })
-        {
-            ScheduleOnce = (delay, callback) =>
-            {
-                scheduledDelay = delay;
-                scheduledReset = callback;
-                return timerSpy;
-            },
-        };
+        });
 
         dialog.Show();
         try
         {
-            var linksRow = FindVisualOrLogical<StackPanel>(dialog, "LinksRow");
+            var linksRow = FindVisualOrLogical<WrapPanel>(dialog, "LinksRow");
             var gitHubButton = FindVisualOrLogical<Button>(dialog, "GitHubLinkButton");
             var xButton = FindVisualOrLogical<Button>(dialog, "XLinkButton");
-            var emailRow = FindVisualOrLogical<Grid>(dialog, "EmailRow");
-            var emailText = FindVisualOrLogical<SelectableTextBlock>(dialog, "EmailTextBlock");
-            var copyButton = FindVisualOrLogical<Button>(dialog, "CopyEmailButton");
+            var emailButton = FindVisualOrLogical<Button>(dialog, "EmailLinkButton");
 
             Assert.NotNull(linksRow);
             Assert.NotNull(gitHubButton);
             Assert.NotNull(xButton);
-            Assert.NotNull(emailRow);
-            Assert.NotNull(emailText);
-            Assert.NotNull(copyButton);
+            Assert.NotNull(emailButton);
 
-            // External link order stays GitHub (left) then X (right) with minimal untranslated defaults.
+            // External link order stays GitHub, X, then Email in one wrapping row with untranslated labels.
             Assert.Same(gitHubButton, linksRow!.Children[0]);
             Assert.Same(xButton, linksRow.Children[1]);
+            Assert.Same(emailButton, linksRow.Children[2]);
             Assert.Equal("GitHub", ExtractButtonLabel(gitHubButton!));
             Assert.Equal("X", ExtractButtonLabel(xButton!));
+            Assert.Equal("yoshinao@inoguchi.com", ExtractButtonLabel(emailButton!));
 
-            // Email row sits directly below the external link buttons and above legal notices.
-            var bodyRoot = Assert.IsType<StackPanel>(linksRow.Parent);
-            var linksIndex = bodyRoot.Children.IndexOf(linksRow);
-            var emailIndex = bodyRoot.Children.IndexOf(emailRow!);
-            var bannerIndex = bodyRoot.Children.IndexOf(dialog.ErrorBanner);
-            Assert.Equal(linksIndex + 1, emailIndex);
-            Assert.True(bannerIndex > emailIndex);
-
-            Assert.Equal("yoshinao@inoguchi.com", emailText!.Text);
-            Assert.Equal("Copy", copyButton!.Content);
-            Assert.DoesNotContain("accent", copyButton.Classes);
-            Assert.DoesNotContain("destructive", copyButton.Classes);
-
-            // Clicking Copy writes to clipboard, shows Copied feedback, and never launches mailto:.
-            copyButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            emailButton!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Yield();
-
-            Assert.Equal("yoshinao@inoguchi.com", copiedText);
-            Assert.Empty(launchedUris);
-            Assert.Equal("Copied", copyButton.Content);
+            Assert.Equal([new Uri("mailto:yoshinao@inoguchi.com")], launchedUris);
             Assert.False(dialog.ErrorBanner.IsVisible);
-            Assert.NotNull(scheduledDelay);
-            Assert.True(scheduledDelay > TimeSpan.Zero);
-            Assert.NotNull(scheduledReset);
 
-            // Elapsed feedback timer restores Copy label cleanly.
-            scheduledReset!();
-            Assert.Equal("Copy", copyButton.Content);
-        }
-        finally
-        {
-            if (dialog.IsVisible)
-            {
-                dialog.CloseUnanswered();
-            }
-        }
-    }
-
-    [AvaloniaFact]
-    public async Task AboutDialog_StopsAndDisposesCopyFeedbackTimerOnClose()
-    {
-        Action? scheduledReset = null;
-        var timerSpy = new DisposableTimerSpy();
-
-        var dialog = new AboutDialog(new AboutInfo
-        {
-            AppName = "SampleApp",
-            Version = "1.2.3",
-            Email = "yoshinao@inoguchi.com",
-            CopyTextAsync = _ => Task.CompletedTask,
-        })
-        {
-            ScheduleOnce = (_, callback) =>
-            {
-                scheduledReset = callback;
-                return timerSpy;
-            },
-        };
-
-        dialog.Show();
-        await dialog.CopyEmailAsync();
-
-        var copyButton = FindVisualOrLogical<Button>(dialog, "CopyEmailButton");
-        Assert.NotNull(copyButton);
-        Assert.Equal("Copied", copyButton!.Content);
-        Assert.Equal(0, timerSpy.DisposeCount);
-
-        dialog.Close();
-        Assert.False(dialog.IsVisible);
-        Assert.Equal(1, timerSpy.DisposeCount);
-
-        // Even if an external timer callback fires after close, it is ignored cleanly.
-        scheduledReset?.Invoke();
-        Assert.Equal("Copied", copyButton.Content);
-
-        // Smoke-check real DispatcherTimer path opens, schedules, and closes without throwing.
-        var realTimerDialog = new AboutDialog(new AboutInfo
-        {
-            AppName = "SampleApp",
-            Version = "1.2.3",
-            Email = "yoshinao@inoguchi.com",
-            CopyTextAsync = _ => Task.CompletedTask,
-        });
-        realTimerDialog.Show();
-        await realTimerDialog.CopyEmailAsync();
-        realTimerDialog.Close();
-        Assert.False(realTimerDialog.IsVisible);
-    }
-
-    [AvaloniaFact]
-    public async Task AboutDialog_SurfacesCopyFailureInResultBanner()
-    {
-        var shouldFail = true;
-        var dialog = new AboutDialog(new AboutInfo
-        {
-            AppName = "SampleApp",
-            Version = "1.2.3",
-            Email = "yoshinao@inoguchi.com",
-            CopyTextAsync = _ => shouldFail
-                ? Task.FromException(new InvalidOperationException("Clipboard unavailable"))
-                : Task.CompletedTask,
-        });
-
-        dialog.Show();
-        try
-        {
-            var copyButton = FindVisualOrLogical<Button>(dialog, "CopyEmailButton");
-            Assert.NotNull(copyButton);
-
-            // Async failure surfaces in ResultBanner and keeps Copy label.
-            copyButton!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await Task.Yield();
-
-            Assert.True(dialog.ErrorBanner.IsVisible);
-            Assert.Equal(ResultBannerSeverity.Error, dialog.ErrorBanner.Severity);
-            Assert.Contains("yoshinao@inoguchi.com", dialog.ErrorBanner.Message);
-            Assert.Contains("Clipboard unavailable", dialog.ErrorBanner.Message);
-            Assert.Equal("Copy", copyButton.Content);
-
-            // Subsequent successful copy clears the error banner and shows Copied feedback.
-            shouldFail = false;
-            await dialog.CopyEmailAsync();
-            Assert.False(dialog.ErrorBanner.IsVisible);
-            Assert.Equal("Copied", copyButton.Content);
-
-            // A later failure resets Copied feedback back to Copy and surfaces the new error.
             shouldFail = true;
-            await dialog.CopyEmailAsync();
+            await dialog.OpenLinkAsync("mailto:yoshinao@inoguchi.com");
             Assert.True(dialog.ErrorBanner.IsVisible);
-            Assert.Equal("Copy", copyButton.Content);
-        }
-        finally
-        {
-            if (dialog.IsVisible)
-            {
-                dialog.CloseUnanswered();
-            }
-        }
-
-        // Default clipboard path (no CopyTextAsync override) writes to TopLevel.Clipboard.
-        var defaultClipboardDialog = new AboutDialog(new AboutInfo
-        {
-            AppName = "SampleApp",
-            Version = "1.2.3",
-            Email = "yoshinao@inoguchi.com",
-        });
-
-        defaultClipboardDialog.Show();
-        try
-        {
-            await defaultClipboardDialog.CopyEmailAsync();
-            Assert.False(defaultClipboardDialog.ErrorBanner.IsVisible);
-            Assert.Equal("Copied", FindVisualOrLogical<Button>(defaultClipboardDialog, "CopyEmailButton")!.Content);
-
-            var clipboard = TopLevel.GetTopLevel(defaultClipboardDialog)?.Clipboard;
-            Assert.NotNull(clipboard);
-            Assert.Equal("yoshinao@inoguchi.com", await clipboard!.TryGetTextAsync());
-        }
-        finally
-        {
-            if (defaultClipboardDialog.IsVisible)
-            {
-                defaultClipboardDialog.CloseUnanswered();
-            }
-        }
-    }
-
-    [AvaloniaFact]
-    public async Task AboutDialog_SupportsLocalizedCopyAndCopiedLabels()
-    {
-        var en = Catalogue.Parse("en", """{"about.copy":"Copy","about.copied":"Copied"}""");
-        var ja = Catalogue.Parse("ja", """{"about.copy":"コピー","about.copied":"コピーしました"}""");
-        Localizer.Configure(tag => tag == "ja" ? ja : en);
-        Localizer.Use("en", ["en-US"]);
-
-        Action? scheduledReset = null;
-        var dialog = new AboutDialog(new AboutInfo
-        {
-            AppName = "SampleApp",
-            Version = "1.2.3",
-            Email = "yoshinao@inoguchi.com",
-            CopyEmailLabelKey = "about.copy",
-            EmailCopiedLabelKey = "about.copied",
-            CopyTextAsync = _ => Task.CompletedTask,
-        })
-        {
-            ScheduleOnce = (_, callback) =>
-            {
-                scheduledReset = callback;
-                return new DisposableTimerSpy();
-            },
-        };
-
-        dialog.Show();
-        try
-        {
-            var copyButton = FindVisualOrLogical<Button>(dialog, "CopyEmailButton")!;
-            Assert.Equal("Copy", copyButton.Content);
-
-            using (Localizer.Speaking("ja"))
-            {
-                Assert.Equal("コピー", copyButton.Content);
-
-                await dialog.CopyEmailAsync();
-                Assert.Equal("コピーしました", copyButton.Content);
-            }
-
-            // Switching back while Copied feedback is visible retranslates the active copied label.
-            Assert.Equal("Copied", copyButton.Content);
-
-            scheduledReset?.Invoke();
-            Assert.Equal("Copy", copyButton.Content);
+            Assert.Contains("mailto:yoshinao@inoguchi.com", dialog.ErrorBanner.Message);
         }
         finally
         {
@@ -621,12 +399,5 @@ public sealed class DialogsBehaviorTests
         }
 
         return null;
-    }
-
-    private sealed class DisposableTimerSpy : IDisposable
-    {
-        public int DisposeCount { get; private set; }
-
-        public void Dispose() => DisposeCount++;
     }
 }

@@ -7,10 +7,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Shapes;
 using Avalonia.Data;
-using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Threading;
 
 namespace AppKit.Avalonia.Dialogs;
 
@@ -34,11 +32,6 @@ public sealed record AboutInfo
     public string XLabel { get; init; } = "X";
     public string? XLabelKey { get; init; }
 
-    public string CopyEmailLabel { get; init; } = "Copy";
-    public string? CopyEmailLabelKey { get; init; }
-    public string EmailCopiedLabel { get; init; } = "Copied";
-    public string? EmailCopiedLabelKey { get; init; }
-
     public string CloseLabel { get; init; } = "Close";
     public string? CloseLabelKey { get; init; }
 
@@ -51,43 +44,28 @@ public sealed record AboutInfo
     /// <summary>Formats a user-facing inline error message when launching an external link fails.</summary>
     public Func<string, Exception, string>? FormatLaunchError { get; init; }
 
-    /// <summary>Formats a user-facing inline error message when copying the email address fails.</summary>
-    public Func<string, Exception, string>? FormatCopyError { get; init; }
-
     /// <summary>Optional URI launcher override for unit testing (defaults to <c>TopLevel.Launcher.LaunchUriAsync</c>).</summary>
     public Func<Uri, Task<bool>>? LaunchUriAsync { get; init; }
-
-    /// <summary>Optional clipboard writer override for unit testing (defaults to <c>TopLevel.Clipboard.SetTextAsync</c>, throwing <see cref="InvalidOperationException"/> when unavailable).</summary>
-    public Func<string, Task>? CopyTextAsync { get; init; }
 
     public IAppLogger? Logger { get; init; }
 }
 
 /// <summary>
 /// Standardized localized About dialog displaying product name, version, description,
-/// side-by-side GitHub &amp; X external link buttons using Avalonia's built-in <c>TopLevel.Launcher</c>,
-/// optional selectable public email address paired with a compact Copy button,
-/// an inline <see cref="ResultBanner"/> for launch/copy failures, and copyright/MIT notice.
+/// uniform external-link buttons (GitHub, X, and optional <c>mailto:</c> public email) using Avalonia's built-in
+/// <c>TopLevel.Launcher</c>, an inline <see cref="ResultBanner"/> for launch failures, and copyright/MIT notice.
 /// </summary>
 public class AboutDialog : DialogBase
 {
     public const string CloseTag = "close";
     private const string ExternalLinkGeometryData =
         "M7.8,6.1 V10.35 H0.65 V3.2 H5.0 M6.3,0.65 H10.35 V4.7 M10.35,0.65 L5.2,5.8";
-    private static readonly TimeSpan CopiedFeedbackDuration = TimeSpan.FromSeconds(2);
 
     private readonly AboutInfo _info;
     private readonly ResultBanner _errorBanner;
-    private readonly Button? _copyEmailButton;
-    private IDisposable? _copiedFeedbackTimer;
-    private int _copyGeneration;
-    private bool _isClosed;
 
-    /// <summary>Inline launch- and copy-error banner exposed for testing and inspection.</summary>
+    /// <summary>Inline launch-error banner exposed for testing and inspection.</summary>
     public ResultBanner ErrorBanner => _errorBanner;
-
-    internal Func<TimeSpan, Action, IDisposable> ScheduleOnce { get; set; } =
-        static (delay, callback) => DispatcherTimer.RunOnce(callback, delay);
 
     public AboutDialog(AboutInfo info)
     {
@@ -142,12 +120,13 @@ public class AboutDialog : DialogBase
             root.Children.Add(description);
         }
 
-        // Side-by-side contact / repository links (project-specific left, developer identity right)
-        var links = new StackPanel
+        // Uniform wrapping external-link buttons (project-specific left, developer identity right)
+        var links = new WrapPanel
         {
             Name = "LinksRow",
             Orientation = Orientation.Horizontal,
-            Spacing = 8,
+            ItemSpacing = 8,
+            LineSpacing = 8,
             Margin = new Thickness(0, 4, 0, 0),
         };
 
@@ -161,48 +140,15 @@ public class AboutDialog : DialogBase
             links.Children.Add(CreateLinkButton("XLinkButton", info.XLabel, info.XLabelKey, info.XUrl));
         }
 
+        if (!string.IsNullOrWhiteSpace(info.Email))
+        {
+            var email = info.Email.Trim();
+            links.Children.Add(CreateLinkButton("EmailLinkButton", email, null, $"mailto:{email}"));
+        }
+
         if (links.Children.Count > 0)
         {
             root.Children.Add(links);
-        }
-
-        // Public contact email rendered as selectable text paired with a compact Copy button (never mailto:)
-        if (!string.IsNullOrWhiteSpace(info.Email))
-        {
-            var emailText = new SelectableTextBlock
-            {
-                Name = "EmailTextBlock",
-                Text = info.Email.Trim(),
-                TextWrapping = TextWrapping.Wrap,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-
-            _copyEmailButton = new Button
-            {
-                Name = "CopyEmailButton",
-                FontSize = 12,
-                Padding = new Thickness(10, 4),
-                MinHeight = 26,
-                VerticalAlignment = VerticalAlignment.Center,
-                HorizontalContentAlignment = HorizontalAlignment.Center,
-                VerticalContentAlignment = VerticalAlignment.Center,
-            };
-            ApplyCopyButtonLabel(copied: false);
-            _copyEmailButton.Click += async (_, _) => await CopyEmailAsync();
-
-            var emailRow = new Grid
-            {
-                Name = "EmailRow",
-                HorizontalAlignment = HorizontalAlignment.Left,
-                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-                ColumnSpacing = 8,
-                Margin = new Thickness(0, links.Children.Count > 0 ? 0 : 4, 0, 0),
-            };
-            Grid.SetColumn(emailText, 0);
-            Grid.SetColumn(_copyEmailButton, 1);
-            emailRow.Children.Add(emailText);
-            emailRow.Children.Add(_copyEmailButton);
-            root.Children.Add(emailRow);
         }
 
         root.Children.Add(_errorBanner);
@@ -276,108 +222,6 @@ public class AboutDialog : DialogBase
                 ? _info.FormatLaunchError(url, ex)
                 : $"Could not open {url}: {ErrorDiagnostic.SafeMessage(ex)}";
             _errorBanner.Show(message, ResultBannerSeverity.Error);
-        }
-    }
-
-    /// <summary>Copies <see cref="AboutInfo.Email"/> to the clipboard and briefly shows <see cref="AboutInfo.EmailCopiedLabel"/> feedback.</summary>
-    public async Task CopyEmailAsync()
-    {
-        if (string.IsNullOrWhiteSpace(_info.Email))
-        {
-            return;
-        }
-
-        var email = _info.Email.Trim();
-        var generation = ++_copyGeneration;
-        _errorBanner.Clear();
-        try
-        {
-            var copyTask = _info.CopyTextAsync is not null
-                ? _info.CopyTextAsync(email)
-                : CopyToClipboardAsync(email);
-            await copyTask;
-
-            if (_isClosed || generation != _copyGeneration)
-            {
-                return;
-            }
-
-            ShowCopiedFeedback(generation);
-        }
-        catch (Exception ex)
-        {
-            if (_isClosed || generation != _copyGeneration)
-            {
-                return;
-            }
-
-            StopCopiedFeedbackTimer();
-            ApplyCopyButtonLabel(copied: false);
-            _info.Logger?.Warn("about.email_copy_failed", "Failed to copy About email.", error: ex);
-            var message = _info.FormatCopyError is not null
-                ? _info.FormatCopyError(email, ex)
-                : $"Could not copy {email}: {ErrorDiagnostic.SafeMessage(ex)}";
-            _errorBanner.Show(message, ResultBannerSeverity.Error);
-        }
-    }
-
-    protected override void OnClosed(EventArgs e)
-    {
-        _isClosed = true;
-        StopCopiedFeedbackTimer();
-        base.OnClosed(e);
-    }
-
-    private Task CopyToClipboardAsync(string text)
-    {
-        var clipboard = GetTopLevel(this)?.Clipboard
-            ?? throw new InvalidOperationException("Clipboard is unavailable.");
-        return clipboard.SetTextAsync(text);
-    }
-
-    private void ShowCopiedFeedback(int generation)
-    {
-        StopCopiedFeedbackTimer();
-        ApplyCopyButtonLabel(copied: true);
-        _copiedFeedbackTimer = ScheduleOnce(CopiedFeedbackDuration, () =>
-        {
-            if (_isClosed || generation != _copyGeneration)
-            {
-                return;
-            }
-
-            StopCopiedFeedbackTimer();
-            ApplyCopyButtonLabel(copied: false);
-        });
-    }
-
-    private void StopCopiedFeedbackTimer()
-    {
-        _copiedFeedbackTimer?.Dispose();
-        _copiedFeedbackTimer = null;
-    }
-
-    private void ApplyCopyButtonLabel(bool copied)
-    {
-        if (_copyEmailButton is null)
-        {
-            return;
-        }
-
-        var key = copied ? _info.EmailCopiedLabelKey : _info.CopyEmailLabelKey;
-        var fallback = copied ? _info.EmailCopiedLabel : _info.CopyEmailLabel;
-        if (!string.IsNullOrWhiteSpace(key))
-        {
-            Localized.SetContent(_copyEmailButton, key);
-        }
-        else
-        {
-            if (Localized.GetContent(_copyEmailButton) is not null)
-            {
-                Localized.SetContent(_copyEmailButton, null);
-            }
-
-            _copyEmailButton.Content = fallback;
         }
     }
 
