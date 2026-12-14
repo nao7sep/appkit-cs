@@ -90,17 +90,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          set +e
-          is_draft="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>&1)"
-          rc=$?
-          set -e
-          if [ "$rc" -eq 0 ]; then
+          err_file="$(mktemp)"
+          trap 'rm -f "$err_file"' EXIT
+          if is_draft="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${GITHUB_REF_NAME}" --jq .draft 2>"$err_file")"; then
             if [ "$is_draft" != "true" ]; then
-              echo "::error::Release ${GITHUB_REF_NAME} is already published (isDraft=${is_draft}); refusing to overwrite."
+              echo "::error::Release ${GITHUB_REF_NAME} is already published (draft=${is_draft}); refusing to overwrite."
               exit 1
             fi
-          elif [[ "$is_draft" != *"release not found"* ]]; then
-            echo "::error::Failed to inspect release ${GITHUB_REF_NAME}: ${is_draft}"
+          elif ! grep -q "HTTP 404" "$err_file"; then
+            cat "$err_file" >&2
             exit 1
           fi
 

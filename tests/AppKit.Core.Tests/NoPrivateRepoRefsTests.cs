@@ -97,7 +97,7 @@ public sealed partial class NoPrivateRepoRefsTests
     private static partial Regex LeadingPathSegmentRegex();
 
     [GeneratedRegex(
-        @"(?<=[A-Za-z0-9._~:-](?:[/\\]|\\\\))(?<seg>[A-Za-z0-9._-]+)(?=$|[\s""'),;\]:#?])",
+        @"(?<=[A-Za-z0-9._~:-](?:[/\\]|\\\\))(?<seg>[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)(?=$|[\s""'),;\]:#?>`!]|[.!?](?:$|[\s""'),;\]:>`]))",
         RegexOptions.CultureInvariant)]
     private static partial Regex TrailingPathSegmentRegex();
 
