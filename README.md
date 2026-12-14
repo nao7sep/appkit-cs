@@ -35,9 +35,9 @@ See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 [MIT License](LICENSE) © 2026 Yoshinao Inoguchi
 
-## Contact
+## Links
 
-- **Name:** Yoshinao Inoguchi
-- **GitHub:** [nao7sep/appkit-cs](https://github.com/nao7sep/appkit-cs)
-- **X:** [@nao7sep](https://x.com/nao7sep)
+- **Repository:** [nao7sep/appkit-cs](https://github.com/nao7sep/appkit-cs)
+- **Developer:** Yoshinao Inoguchi
 - **Email:** [yoshinao@inoguchi.com](mailto:yoshinao@inoguchi.com)
+- **X:** [@nao7sep](https://x.com/nao7sep)

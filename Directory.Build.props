@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
 
-    <Authors>Yoshinao Inoguchi</Authors>
+    <Authors>Yoshinao Inoguchi &lt;yoshinao@inoguchi.com&gt;</Authors>
     <Company>Yoshinao Inoguchi</Company>
     <Product>AppKit</Product>
     <Copyright>Copyright © 2026 Yoshinao Inoguchi</Copyright>
