@@ -162,8 +162,7 @@ public class ShortcutsDialog : DialogBase
         var heading = new TextBlock
         {
             FontWeight = FontWeight.SemiBold,
-            FontSize = 13,
-            Opacity = 0.78,
+            FontSize = 14,
         };
         if (section.IsHeadingRaw)
         {

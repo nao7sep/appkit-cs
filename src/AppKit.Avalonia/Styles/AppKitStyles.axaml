@@ -29,6 +29,7 @@
 
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="AppKitAccentForegroundBrush" Color="#FFFFFF" />
           <SolidColorBrush x:Key="AppKitDangerBrush" Color="#C62828" />
           <SolidColorBrush x:Key="AppKitDangerHoverBrush" Color="#AD1F1F" />
           <SolidColorBrush x:Key="AppKitDangerPressedBrush" Color="#8E1919" />
@@ -47,6 +48,7 @@
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="AppKitAccentForegroundBrush" Color="#111114" />
           <SolidColorBrush x:Key="AppKitDangerBrush" Color="#DC2626" />
           <SolidColorBrush x:Key="AppKitDangerHoverBrush" Color="#B91C1C" />
           <SolidColorBrush x:Key="AppKitDangerPressedBrush" Color="#991B1B" />
@@ -67,70 +69,89 @@
     </ResourceDictionary>
   </Styles.Resources>
 
+  <!--
+    IMPORTANT: Never place <Style.Resources> inside class-scoped Button styles.
+    In Avalonia, <Style.Resources> resolves globally across Application.Styles,
+    leaking ButtonForeground/ButtonBackground onto unrelated standard buttons.
+    Always target the button and its /template/ ContentPresenter directly.
+  -->
+
+  <!-- Accent buttons use dark ink on bright dark-mode accents and white ink on light-mode accents. -->
+  <Style Selector="Button.accent">
+    <Setter Property="Foreground" Value="{DynamicResource AppKitAccentForegroundBrush}" />
+  </Style>
+  <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource AppKitAccentForegroundBrush}" />
+  </Style>
+  <Style Selector="Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource AppKitAccentForegroundBrush}" />
+  </Style>
+  <Style Selector="Button.accent:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource AppKitAccentForegroundBrush}" />
+  </Style>
+
   <!-- Destructive action button: keeps danger palette across hover, focus, press, and disabled states. -->
   <Style Selector="Button.destructive">
-    <Style.Resources>
-      <ResourceDictionary>
-        <SolidColorBrush x:Key="ButtonForeground" Color="White" />
-        <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="White" />
-        <SolidColorBrush x:Key="ButtonForegroundPressed" Color="White" />
-        <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="White" />
-        <SolidColorBrush x:Key="ButtonBorderBrush" Color="Transparent" />
-        <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
-        <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
-        <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
-        <ResourceDictionary.ThemeDictionaries>
-          <ResourceDictionary x:Key="Light">
-            <SolidColorBrush x:Key="ButtonBackground" Color="#C62828" />
-            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#AD1F1F" />
-            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#8E1919" />
-            <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#C62828" />
-          </ResourceDictionary>
-          <ResourceDictionary x:Key="Dark">
-            <SolidColorBrush x:Key="ButtonBackground" Color="#DC2626" />
-            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#B91C1C" />
-            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#991B1B" />
-            <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#DC2626" />
-          </ResourceDictionary>
-        </ResourceDictionary.ThemeDictionaries>
-      </ResourceDictionary>
-    </Style.Resources>
     <Setter Property="Background" Value="{DynamicResource AppKitDangerBrush}" />
     <Setter Property="Foreground" Value="White" />
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-
+  <Style Selector="Button.destructive:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AppKitDangerHoverBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="TextElement.Foreground" Value="White" />
+  </Style>
+  <Style Selector="Button.destructive:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AppKitDangerPressedBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="TextElement.Foreground" Value="White" />
+  </Style>
   <Style Selector="Button.destructive:disabled">
     <Setter Property="Opacity" Value="0.55" />
+  </Style>
+  <Style Selector="Button.destructive:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AppKitDangerBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="TextElement.Foreground" Value="White" />
   </Style>
 
   <!-- Quiet borderless button for toolbar/menu triggers. -->
   <Style Selector="Button.ghost">
-    <Style.Resources>
-      <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
-      <SolidColorBrush x:Key="ButtonBorderBrush" Color="Transparent" />
-      <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
-      <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
-    </Style.Resources>
     <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.ghost:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.ghost:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
 
   <!-- Compact dismiss button inside inline ResultBanner controls. -->
   <Style Selector="Button.resultClose">
-    <Style.Resources>
-      <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
-      <SolidColorBrush x:Key="ButtonBorderBrush" Color="Transparent" />
-      <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
-      <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
-    </Style.Resources>
     <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="6" />
     <Setter Property="MinWidth" Value="24" />
     <Setter Property="MinHeight" Value="24" />
     <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Button.resultClose:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.resultClose:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.resultClose:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
 
   <!-- Reusable inline ResultBanner surface variants. -->

@@ -17,10 +17,10 @@
             Background="{DynamicResource AppKitSeparatorBrush}"
             IsVisible="False" />
 
-    <!-- Scrollable dialog body -->
+    <!-- Scrollable dialog body (horizontal scroll disabled so wrapping text and grids constrain to dialog width) -->
     <ScrollViewer x:Name="BodyScrollViewer"
                   Grid.Row="2"
-                  HorizontalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
                   VerticalScrollBarVisibility="Auto">
       <ContentPresenter x:Name="DialogContent"
                         Margin="24,20,24,20" />

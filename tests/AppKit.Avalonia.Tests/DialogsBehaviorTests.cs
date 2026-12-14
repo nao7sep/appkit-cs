@@ -1,12 +1,16 @@
 using AppKit.Avalonia.Controls;
 using AppKit.Avalonia.Dialogs;
 using AppKit.Core.I18n;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 using Xunit;
 
@@ -384,6 +388,65 @@ public sealed class DialogsBehaviorTests
         var quit = notice.FindFooterButton(NoticeDialog.CloseTag);
         Assert.NotNull(quit);
         Assert.True(quit!.IsDefault);
+    }
+
+    [AvaloniaFact]
+    public void DialogBase_DisablesHorizontalBodyScrollAndAppKitStylesDoNotLeakButtonColors()
+    {
+        var app = Application.Current!;
+        var previousTheme = app.RequestedThemeVariant;
+        try
+        {
+            app.RequestedThemeVariant = ThemeVariant.Light;
+            var notice = NoticeDialog.CreateStartupFailure("Launch blocked", "A long wrapping diagnostic message that must constrain horizontally inside the dialog.", "Close");
+            notice.Show();
+            try
+            {
+                var scroll = FindVisualOrLogical<ScrollViewer>(notice, "BodyScrollViewer");
+                Assert.NotNull(scroll);
+                Assert.Equal(ScrollBarVisibility.Disabled, scroll!.HorizontalScrollBarVisibility);
+
+                var plainButton = new Button { Content = "Plain" };
+                var disabledButton = new Button { Content = "Disabled", IsEnabled = false };
+                var accentButton = new Button { Content = "Accent" };
+                accentButton.Classes.Add("accent");
+                var host = new Window
+                {
+                    Width = 320,
+                    Height = 160,
+                    Content = new StackPanel { Children = { plainButton, disabledButton, accentButton } },
+                };
+                host.Show();
+                try
+                {
+                    var plainFg = Assert.IsAssignableFrom<ISolidColorBrush>(plainButton.Foreground);
+                    Assert.NotEqual(Colors.White, plainFg.Color);
+                    var disabledFg = Assert.IsAssignableFrom<ISolidColorBrush>(disabledButton.Foreground);
+                    Assert.NotEqual(Colors.White, disabledFg.Color);
+                    var lightAccentFg = Assert.IsAssignableFrom<ISolidColorBrush>(accentButton.Foreground);
+                    Assert.Equal(Colors.White, lightAccentFg.Color);
+
+                    app.RequestedThemeVariant = ThemeVariant.Dark;
+                    var darkAccentFg = Assert.IsAssignableFrom<ISolidColorBrush>(accentButton.Foreground);
+                    Assert.Equal(Color.Parse("#111114"), darkAccentFg.Color);
+                }
+                finally
+                {
+                    host.Close();
+                }
+            }
+            finally
+            {
+                if (notice.IsVisible)
+                {
+                    notice.CloseUnanswered();
+                }
+            }
+        }
+        finally
+        {
+            app.RequestedThemeVariant = previousTheme;
+        }
     }
 
     private sealed class BusyTestDialog : DialogBase
