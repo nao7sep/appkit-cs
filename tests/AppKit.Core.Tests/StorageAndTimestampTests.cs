@@ -223,18 +223,18 @@ public sealed class StorageAndTimestampTests : IDisposable
     }
 
     [Fact]
-    public void TimestampConventions_FormatsUtcAndRejectsOffsetLessIsoStrings()
+    public void UtcTimestamps_FormatsUtcAndRejectsOffsetLessIsoStrings()
     {
         var offsetTime = new DateTimeOffset(2026, 12, 9, 15, 30, 45, 7, TimeSpan.FromHours(9));
-        Assert.Equal("2026-12-09T06:30:45.007Z", TimestampConventions.IsoMillis(offsetTime));
-        Assert.Equal("20261209-063045-utc", TimestampConventions.FileStamp(offsetTime));
+        Assert.Equal("2026-12-09T06:30:45.007Z", UtcTimestamps.IsoMillis(offsetTime));
+        Assert.Equal("20261209-063045-utc", UtcTimestamps.FileStamp(offsetTime));
 
-        Assert.True(TimestampConventions.TryParseIso("2026-12-09T15:30:45.007+09:00", out var parsed));
+        Assert.True(UtcTimestamps.TryParseIso("2026-12-09T15:30:45.007+09:00", out var parsed));
         Assert.Equal(TimeSpan.Zero, parsed.Offset);
         Assert.Equal(offsetTime.ToUniversalTime(), parsed);
 
         // Offset-less timestamps must be rejected strictly.
-        Assert.False(TimestampConventions.TryParseIso("2026-12-09T06:30:45", out _));
+        Assert.False(UtcTimestamps.TryParseIso("2026-12-09T06:30:45", out _));
 
         var options = new JsonSerializerOptions();
         options.Converters.Add(new UtcMillisDateTimeOffsetConverter());

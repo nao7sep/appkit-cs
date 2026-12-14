@@ -12,7 +12,7 @@ namespace AppKit.Avalonia.Tests;
 public sealed class WindowMetricsAndThemeTests
 {
     [Fact]
-    public void WindowMetrics_EnforcesModalDialogWidthAndHeightConventions()
+    public void WindowMetrics_ClampsModalDialogWidthAndHeight()
     {
         // Tall 1440p Retina display: width stays at cap, height capped at 680 DIPs.
         Assert.Equal(440.0, WindowMetrics.DialogWidth(440.0, workingAreaWidthPx: 2560, scale: 2.0));

@@ -29,7 +29,7 @@ public sealed record DialogButton(
     bool IsRawLabel = false);
 
 /// <summary>
-/// Shared modal dialog base enforcing fleet modal conventions:
+/// Shared modal dialog base with standard modal sizing, focus, and dismiss behavior:
 /// fixed width <c>min(cap, 85% display)</c>, max height <c>min(680 px, 85% display - chrome)</c>,
 /// scrollable body with fixed footer, safe initial focus (never on destructive actions),
 /// IME-safe Escape / <c>Cmd/Ctrl+W</c> handling, commit-busy locking, and quit/unsaved-draft guards.

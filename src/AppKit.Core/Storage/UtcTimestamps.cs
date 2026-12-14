@@ -5,10 +5,10 @@ using System.Text.Json.Serialization;
 namespace AppKit.Core.Storage;
 
 /// <summary>
-/// Fleet-wide UTC timestamp formatting, strict ISO-8601 parsing (rejecting offset-less values),
+/// UTC timestamp formatting, strict ISO-8601 parsing (rejecting offset-less values),
 /// filename-safe UTC stamps, and IANA time-zone helpers.
 /// </summary>
-public static class TimestampConventions
+public static class UtcTimestamps
 {
     public const string Iso8601MillisFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
     private const string FileStampFormat = "yyyyMMdd-HHmmss";
@@ -159,7 +159,7 @@ public static class TimestampConventions
 
 /// <summary>
 /// <see cref="System.Text.Json"/> converter that writes <see cref="DateTimeOffset"/> as
-/// <see cref="TimestampConventions.IsoMillis"/> and rejects offset-less timestamps on read.
+/// <see cref="UtcTimestamps.IsoMillis"/> and rejects offset-less timestamps on read.
 /// </summary>
 public sealed class UtcMillisDateTimeOffsetConverter : JsonConverter<DateTimeOffset>
 {
@@ -171,7 +171,7 @@ public sealed class UtcMillisDateTimeOffsetConverter : JsonConverter<DateTimeOff
         }
 
         var raw = reader.GetString();
-        if (!TimestampConventions.TryParseIso(raw, out var value))
+        if (!UtcTimestamps.TryParseIso(raw, out var value))
         {
             throw new JsonException($"Invalid ISO-8601 timestamp (explicit offset or 'Z' required): '{raw}'.");
         }
@@ -180,5 +180,5 @@ public sealed class UtcMillisDateTimeOffsetConverter : JsonConverter<DateTimeOff
     }
 
     public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options) =>
-        writer.WriteStringValue(TimestampConventions.IsoMillis(value));
+        writer.WriteStringValue(UtcTimestamps.IsoMillis(value));
 }

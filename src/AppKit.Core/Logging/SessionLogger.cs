@@ -285,7 +285,7 @@ public sealed class SessionLogger : IAppLogger, IDisposable
         {
             var root = new JsonObject
             {
-                ["time"] = TimestampConventions.IsoMillis(timestamp),
+                ["time"] = UtcTimestamps.IsoMillis(timestamp),
                 ["level"] = LevelString(level),
                 ["event"] = eventName,
                 ["message"] = CredentialMask.Apply(message),
@@ -313,7 +313,7 @@ public sealed class SessionLogger : IAppLogger, IDisposable
             {
                 var fallback = new JsonObject
                 {
-                    ["time"] = TimestampConventions.IsoMillis(timestamp),
+                    ["time"] = UtcTimestamps.IsoMillis(timestamp),
                     ["level"] = "warn",
                     ["event"] = "log.serialize_failed",
                     ["message"] = "Log entry data could not be serialized",
@@ -334,7 +334,7 @@ public sealed class SessionLogger : IAppLogger, IDisposable
             }
             catch
             {
-                return $"{{\"time\":\"{TimestampConventions.IsoMillis(timestamp)}\",\"level\":\"warn\",\"event\":\"log.serialize_failed\",\"message\":\"Log entry could not be serialized\"}}";
+                return $"{{\"time\":\"{UtcTimestamps.IsoMillis(timestamp)}\",\"level\":\"warn\",\"event\":\"log.serialize_failed\",\"message\":\"Log entry could not be serialized\"}}";
             }
         }
     }
@@ -470,7 +470,7 @@ public sealed class SessionLogger : IAppLogger, IDisposable
                 }
             }
 
-            var stamp = TimestampConventions.FileStamp(time.GetUtcNow());
+            var stamp = UtcTimestamps.FileStamp(time.GetUtcNow());
 
             for (var suffix = 1; suffix <= MaxSequentialCollisionAttempts; suffix++)
             {
