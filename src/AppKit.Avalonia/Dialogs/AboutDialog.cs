@@ -51,10 +51,13 @@ public sealed record AboutInfo
     /// <summary>Formats a user-facing inline error message when launching an external link fails.</summary>
     public Func<string, Exception, string>? FormatLaunchError { get; init; }
 
+    /// <summary>Formats a user-facing inline error message when copying the email address fails.</summary>
+    public Func<string, Exception, string>? FormatCopyError { get; init; }
+
     /// <summary>Optional URI launcher override for unit testing (defaults to <c>TopLevel.Launcher.LaunchUriAsync</c>).</summary>
     public Func<Uri, Task<bool>>? LaunchUriAsync { get; init; }
 
-    /// <summary>Optional clipboard writer override for unit testing (defaults to <c>TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync</c>).</summary>
+    /// <summary>Optional clipboard writer override for unit testing (defaults to <c>TopLevel.Clipboard.SetTextAsync</c>, throwing <see cref="InvalidOperationException"/> when unavailable).</summary>
     public Func<string, Task>? CopyTextAsync { get; init; }
 
     public IAppLogger? Logger { get; init; }
@@ -311,7 +314,10 @@ public class AboutDialog : DialogBase
             StopCopiedFeedbackTimer();
             ApplyCopyButtonLabel(copied: false);
             _info.Logger?.Warn("about.email_copy_failed", "Failed to copy About email.", error: ex);
-            _errorBanner.Show($"Could not copy {email}: {ErrorDiagnostic.SafeMessage(ex)}", ResultBannerSeverity.Error);
+            var message = _info.FormatCopyError is not null
+                ? _info.FormatCopyError(email, ex)
+                : $"Could not copy {email}: {ErrorDiagnostic.SafeMessage(ex)}";
+            _errorBanner.Show(message, ResultBannerSeverity.Error);
         }
     }
 
