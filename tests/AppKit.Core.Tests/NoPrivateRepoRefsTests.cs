@@ -159,7 +159,7 @@ public sealed partial class NoPrivateRepoRefsTests
 
         // Allowed neutral prose, placeholders, public repo URLs, and session log filenames.
         Assert.Null(FindFirstViolation("ordinary prose about secret-vault concepts", extraSegmentHashes, extraUserHashes));
-        Assert.Null(FindFirstViolation("naming-conventions and UtcTimestamps", extraSegmentHashes, extraUserHashes));
+        Assert.Null(FindFirstViolation("naming-conventions, SampleConventions, and UtcTimestamps", extraSegmentHashes, extraUserHashes));
         Assert.Null(FindFirstViolation("/Users/example/Documents/file.json", extraSegmentHashes, extraUserHashes));
         Assert.Null(FindFirstViolation("/Users/demo/workspace/app.json", extraSegmentHashes, extraUserHashes));
         Assert.Null(FindFirstViolation("/Users/test/doc.md", extraSegmentHashes, extraUserHashes));
