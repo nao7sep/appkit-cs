@@ -27,9 +27,19 @@
       <StreamGeometry x:Key="IconFile">M 14,2 H 6 A 2,2 0 0 0 4,4 V 20 A 2,2 0 0 0 6,22 H 18 A 2,2 0 0 0 20,20 V 8 Z M 14,2 V 8 H 20</StreamGeometry>
       <StreamGeometry x:Key="IconSearch">M 19,11 A 8,8 0 1 1 3,11 A 8,8 0 1 1 19,11 Z M 21,21 L 16.66,16.66</StreamGeometry>
 
+      <!-- Keep text placeholders at full opacity using theme-scoped AA foreground brushes (Avalonia 12 defaults to 0.5). -->
+      <x:Double x:Key="TextControlPlaceholderOpacity">1</x:Double>
+
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="AppKitAccentForegroundBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="AccentButtonForegroundDisabled" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#646B78" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#646B78" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#646B78" />
           <SolidColorBrush x:Key="AppKitDangerBrush" Color="#C62828" />
           <SolidColorBrush x:Key="AppKitDangerHoverBrush" Color="#AD1F1F" />
           <SolidColorBrush x:Key="AppKitDangerPressedBrush" Color="#8E1919" />
@@ -49,6 +59,13 @@
 
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="AppKitAccentForegroundBrush" Color="#111114" />
+          <SolidColorBrush x:Key="AccentButtonForeground" Color="#111114" />
+          <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#111114" />
+          <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#111114" />
+          <SolidColorBrush x:Key="AccentButtonForegroundDisabled" Color="#111114" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#9CA3AF" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#9CA3AF" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#9CA3AF" />
           <SolidColorBrush x:Key="AppKitDangerBrush" Color="#DC2626" />
           <SolidColorBrush x:Key="AppKitDangerHoverBrush" Color="#B91C1C" />
           <SolidColorBrush x:Key="AppKitDangerPressedBrush" Color="#991B1B" />
@@ -79,6 +96,9 @@
   <!-- Accent buttons use dark ink on bright dark-mode accents and white ink on light-mode accents. -->
   <Style Selector="Button.accent">
     <Setter Property="Foreground" Value="{DynamicResource AppKitAccentForegroundBrush}" />
+  </Style>
+  <Style Selector="Button.accent /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource AppKitAccentForegroundBrush}" />
   </Style>
   <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="TextElement.Foreground" Value="{DynamicResource AppKitAccentForegroundBrush}" />

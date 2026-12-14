@@ -4,6 +4,7 @@ using AppKit.Core.I18n;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -425,10 +426,16 @@ public sealed class DialogsBehaviorTests
                     Assert.NotEqual(Colors.White, disabledFg.Color);
                     var lightAccentFg = Assert.IsAssignableFrom<ISolidColorBrush>(accentButton.Foreground);
                     Assert.Equal(Colors.White, lightAccentFg.Color);
+                    var accentPresenter = accentButton.GetVisualDescendants()
+                        .OfType<ContentPresenter>()
+                        .FirstOrDefault(c => string.Equals(c.Name, "PART_ContentPresenter", StringComparison.Ordinal));
+                    Assert.NotNull(accentPresenter);
+                    Assert.Equal(Colors.White, Assert.IsAssignableFrom<ISolidColorBrush>(TextElement.GetForeground(accentPresenter!)).Color);
 
                     app.RequestedThemeVariant = ThemeVariant.Dark;
                     var darkAccentFg = Assert.IsAssignableFrom<ISolidColorBrush>(accentButton.Foreground);
                     Assert.Equal(Color.Parse("#111114"), darkAccentFg.Color);
+                    Assert.Equal(Color.Parse("#111114"), Assert.IsAssignableFrom<ISolidColorBrush>(TextElement.GetForeground(accentPresenter!)).Color);
                 }
                 finally
                 {
