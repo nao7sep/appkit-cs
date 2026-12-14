@@ -186,7 +186,7 @@ public sealed class DialogsBehaviorTests
         {
             Assert.Null(FindVisualOrLogical<Button>(minimal, "XLinkButton"));
             Assert.Null(FindVisualOrLogical<Button>(minimal, "GitHubLinkButton"));
-            Assert.Null(FindVisualOrLogical<Button>(minimal, "EmailLinkButton"));
+            Assert.Null(FindVisualOrLogical<Button>(minimal, "EmailCopyButton"));
         }
         finally
         {
@@ -210,10 +210,13 @@ public sealed class DialogsBehaviorTests
     }
 
     [AvaloniaFact]
-    public async Task AboutDialog_RendersUniformExternalLinkButtonsIncludingMailtoEmail()
+    public async Task AboutDialog_RendersTwoRowButtonsWithEmailCopyAndTransientCopiedStatus()
     {
         var launchedUris = new List<Uri>();
-        var shouldFail = false;
+        string? copiedText = null;
+        var shouldFailCopy = false;
+        Action? scheduledReset = null;
+        var timerDisposeCount = 0;
 
         var dialog = new AboutDialog(new AboutInfo
         {
@@ -228,40 +231,76 @@ public sealed class DialogsBehaviorTests
             LaunchUriAsync = uri =>
             {
                 launchedUris.Add(uri);
-                return Task.FromResult(!shouldFail);
+                return Task.FromResult(true);
             },
-        });
+            CopyTextAsync = text =>
+            {
+                if (shouldFailCopy)
+                {
+                    return Task.FromException(new InvalidOperationException("Clipboard unavailable"));
+                }
+
+                copiedText = text;
+                return Task.CompletedTask;
+            },
+        })
+        {
+            ScheduleOnce = (_, callback) =>
+            {
+                scheduledReset = callback;
+                return new ActionDisposable(() => timerDisposeCount++);
+            },
+        };
 
         dialog.Show();
         try
         {
-            var linksRow = FindVisualOrLogical<WrapPanel>(dialog, "LinksRow");
+            var linksRow = FindVisualOrLogical<StackPanel>(dialog, "LinksRow");
+            var emailRow = FindVisualOrLogical<StackPanel>(dialog, "EmailRow");
             var gitHubButton = FindVisualOrLogical<Button>(dialog, "GitHubLinkButton");
             var xButton = FindVisualOrLogical<Button>(dialog, "XLinkButton");
-            var emailButton = FindVisualOrLogical<Button>(dialog, "EmailLinkButton");
+            var emailButton = FindVisualOrLogical<Button>(dialog, "EmailCopyButton");
+            var copiedStatus = FindVisualOrLogical<TextBlock>(dialog, "EmailCopiedStatus");
 
             Assert.NotNull(linksRow);
+            Assert.NotNull(emailRow);
             Assert.NotNull(gitHubButton);
             Assert.NotNull(xButton);
             Assert.NotNull(emailButton);
+            Assert.NotNull(copiedStatus);
 
-            // External link order stays GitHub, X, then Email in one wrapping row with untranslated labels.
             Assert.Same(gitHubButton, linksRow!.Children[0]);
             Assert.Same(xButton, linksRow.Children[1]);
-            Assert.Same(emailButton, linksRow.Children[2]);
+            Assert.Same(emailButton, emailRow!.Children[0]);
+            Assert.Same(copiedStatus, emailRow.Children[1]);
+            Assert.NotSame(linksRow, emailRow);
             Assert.Equal("GitHub", ExtractButtonLabel(gitHubButton!));
             Assert.Equal("X", ExtractButtonLabel(xButton!));
             Assert.Equal("yoshinao@inoguchi.com", ExtractButtonLabel(emailButton!));
+            Assert.False(copiedStatus!.IsVisible);
 
             emailButton!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Yield();
-            Assert.Equal([new Uri("mailto:yoshinao@inoguchi.com")], launchedUris);
+            Assert.Equal("yoshinao@inoguchi.com", copiedText);
+            Assert.Empty(launchedUris);
+            Assert.True(copiedStatus.IsVisible);
+            Assert.Equal("Copied", copiedStatus.Text);
             Assert.False(dialog.ErrorBanner.IsVisible);
 
-            shouldFail = true;
-            await dialog.OpenLinkAsync("mailto:yoshinao@inoguchi.com");
+            scheduledReset?.Invoke();
+            Assert.False(copiedStatus.IsVisible);
+
+            shouldFailCopy = true;
+            await dialog.CopyEmailAsync();
+            Assert.False(copiedStatus.IsVisible);
             Assert.True(dialog.ErrorBanner.IsVisible);
-            Assert.Contains("mailto:yoshinao@inoguchi.com", dialog.ErrorBanner.Message);
+            Assert.Contains("Clipboard unavailable", dialog.ErrorBanner.Message);
+
+            shouldFailCopy = false;
+            await dialog.CopyEmailAsync();
+            Assert.True(copiedStatus.IsVisible);
+            Assert.False(dialog.ErrorBanner.IsVisible);
+            Assert.Equal(1, timerDisposeCount);
         }
         finally
         {
@@ -270,6 +309,8 @@ public sealed class DialogsBehaviorTests
                 dialog.CloseUnanswered();
             }
         }
+
+        Assert.Equal(2, timerDisposeCount);
     }
 
     [AvaloniaFact]
@@ -399,5 +440,10 @@ public sealed class DialogsBehaviorTests
         }
 
         return null;
+    }
+
+    private sealed class ActionDisposable(Action onDispose) : IDisposable
+    {
+        public void Dispose() => onDispose();
     }
 }
