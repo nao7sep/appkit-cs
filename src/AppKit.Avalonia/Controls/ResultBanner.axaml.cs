@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 
 namespace AppKit.Avalonia.Controls;
 
@@ -179,7 +180,17 @@ public partial class ResultBanner : UserControl
         }
     }
 
-    private void OnCommandCanExecuteChanged(object? sender, EventArgs e) => SyncDismissEnabled();
+    private void OnCommandCanExecuteChanged(object? sender, EventArgs e)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            SyncDismissEnabled();
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(SyncDismissEnabled);
+        }
+    }
 
     private void SyncDismissEnabled()
     {
