@@ -192,9 +192,8 @@ public class ShortcutsDialog : DialogBase
                 : new TextBlock
                 {
                     Text = entry.Shortcut,
-                    Opacity = 0.72,
                     VerticalAlignment = VerticalAlignment.Center,
-                };
+                }.Themed(TextBlock.ForegroundProperty, "AppKitSecondaryTextBrush");
             Grid.SetRow(shortcutVisual, i);
             Grid.SetColumn(shortcutVisual, 0);
             rows.Children.Add(shortcutVisual);

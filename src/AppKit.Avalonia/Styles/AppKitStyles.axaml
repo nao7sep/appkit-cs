@@ -52,6 +52,7 @@
           <SolidColorBrush x:Key="AppKitInfoSurfaceBrush" Color="#EFF6FF" />
 
           <SolidColorBrush x:Key="AppKitSeparatorBrush" Color="#1F000000" />
+          <SolidColorBrush x:Key="AppKitSecondaryTextBrush" Color="#525866" />
           <SolidColorBrush x:Key="AppKitKeycapBorderBrush" Color="#33000000" />
           <SolidColorBrush x:Key="AppKitKeycapBackgroundBrush" Color="#0D000000" />
         </ResourceDictionary>
@@ -77,6 +78,7 @@
           <SolidColorBrush x:Key="AppKitInfoSurfaceBrush" Color="#122138" />
 
           <SolidColorBrush x:Key="AppKitSeparatorBrush" Color="#26FFFFFF" />
+          <SolidColorBrush x:Key="AppKitSecondaryTextBrush" Color="#A6B0BD" />
           <SolidColorBrush x:Key="AppKitKeycapBorderBrush" Color="#3DFFFFFF" />
           <SolidColorBrush x:Key="AppKitKeycapBackgroundBrush" Color="#14FFFFFF" />
         </ResourceDictionary>
@@ -175,6 +177,11 @@
     <Setter Property="CornerRadius" Value="6" />
     <Setter Property="Padding" Value="10,8" />
   </Style>
+  <Style Selector="Border.appkit-result-banner.bar">
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="14,10" />
+  </Style>
 
   <Style Selector="Border.appkit-result-banner.error">
     <Setter Property="Background" Value="{DynamicResource AppKitDangerSurfaceBrush}" />
@@ -189,6 +196,27 @@
   <Style Selector="Border.appkit-result-banner.info">
     <Setter Property="Background" Value="{DynamicResource AppKitInfoSurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource AppKitInfoBrush}" />
+  </Style>
+
+  <!-- Shared settings form rhythm and typography across Avalonia apps. -->
+  <Style Selector="StackPanel.appkit-settings-body">
+    <Setter Property="Spacing" Value="20" />
+  </Style>
+  <Style Selector="StackPanel.appkit-settings-section">
+    <Setter Property="Spacing" Value="8" />
+  </Style>
+  <Style Selector="StackPanel.appkit-checkbox-group">
+    <Setter Property="Spacing" Value="10" />
+  </Style>
+  <Style Selector="TextBlock.appkit-section-heading">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.appkit-hint">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="Foreground" Value="{DynamicResource AppKitSecondaryTextBrush}" />
   </Style>
 
 </Styles>

@@ -1,5 +1,6 @@
 using AppKit.Avalonia.Controls;
 using AppKit.Avalonia.I18n;
+using AppKit.Avalonia.Styles;
 using AppKit.Core.Logging;
 using AppKit.Core.Platform;
 using Avalonia;
@@ -125,8 +126,7 @@ public class AboutDialog : DialogBase
         header.Children.Add(new TextBlock
         {
             Text = info.Version,
-            Opacity = 0.72,
-        });
+        }.Themed(TextBlock.ForegroundProperty, "AppKitSecondaryTextBrush"));
         root.Children.Add(header);
 
         // Introduction line
@@ -184,10 +184,9 @@ public class AboutDialog : DialogBase
             {
                 Name = "EmailCopiedStatus",
                 FontSize = 12,
-                Opacity = 0.72,
                 VerticalAlignment = VerticalAlignment.Center,
                 IsVisible = false,
-            };
+            }.Themed(TextBlock.ForegroundProperty, "AppKitSecondaryTextBrush");
             if (!string.IsNullOrWhiteSpace(info.EmailCopiedLabelKey))
             {
                 Localized.SetText(_emailCopiedStatus, info.EmailCopiedLabelKey);
@@ -223,9 +222,8 @@ public class AboutDialog : DialogBase
             {
                 Text = info.Copyright,
                 FontSize = 12,
-                Opacity = 0.72,
                 TextWrapping = TextWrapping.Wrap,
-            });
+            }.Themed(TextBlock.ForegroundProperty, "AppKitSecondaryTextBrush"));
         }
 
         if (!string.IsNullOrWhiteSpace(info.LicenseKey) || !string.IsNullOrWhiteSpace(info.License))
@@ -233,9 +231,8 @@ public class AboutDialog : DialogBase
             var licenseText = new TextBlock
             {
                 FontSize = 12,
-                Opacity = 0.72,
                 TextWrapping = TextWrapping.Wrap,
-            };
+            }.Themed(TextBlock.ForegroundProperty, "AppKitSecondaryTextBrush");
             if (!string.IsNullOrWhiteSpace(info.LicenseKey))
             {
                 Localized.SetText(licenseText, info.LicenseKey);

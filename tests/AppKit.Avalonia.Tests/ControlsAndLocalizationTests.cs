@@ -247,6 +247,66 @@ public sealed class ControlsAndLocalizationTests
         }
     }
 
+    [AvaloniaFact]
+    public void ResultBanner_BarVariant_ShowsCountText_AndExecutesDismissCommand()
+    {
+        var commandRuns = 0;
+        var banner = new ResultBanner
+        {
+            IsBar = true,
+            CountText = "+2 more",
+            DismissCommand = new InlineCommand(() => commandRuns++),
+        };
+        banner.Show("Disk full", ResultBannerSeverity.Error);
+
+        var border = banner.FindControl<Border>("BannerBorder")!;
+        var count = banner.FindControl<TextBlock>("CountLabel")!;
+        var close = banner.FindControl<Button>("CloseButton")!;
+        Assert.Contains("bar", border.Classes);
+        Assert.True(count.IsVisible);
+        Assert.Equal("+2 more", count.Text);
+        Assert.Equal("Disk full", AutomationProperties.GetName(banner));
+        Assert.Equal(AutomationLiveSetting.Assertive, AutomationProperties.GetLiveSetting(banner));
+
+        close.RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(1, commandRuns);
+    }
+
+    [AvaloniaFact]
+    public void SettingsLayout_UsesConsistentSpacingAndReadableSecondaryBrush()
+    {
+        var body = SettingsLayout.Body(
+            SettingsLayout.Section("test.heading",
+                SettingsLayout.CheckboxGroup(
+                    SettingsLayout.ControlWithHint(new CheckBox(), SettingsLayout.Hint("test.hint")))));
+
+        Assert.Equal(SettingsLayout.BodySpacing, body.Spacing);
+        var section = Assert.IsType<StackPanel>(Assert.Single(body.Children));
+        Assert.Equal(SettingsLayout.SectionSpacing, section.Spacing);
+        var heading = Assert.IsType<TextBlock>(section.Children[0]);
+        Assert.Contains("appkit-section-heading", heading.Classes);
+        var group = Assert.IsType<StackPanel>(section.Children[1]);
+        Assert.Equal(SettingsLayout.CheckboxGroupSpacing, group.Spacing);
+        var pair = Assert.IsType<StackPanel>(Assert.Single(group.Children));
+        Assert.Equal(SettingsLayout.FieldHintSpacing, pair.Spacing);
+        var hint = Assert.IsType<TextBlock>(pair.Children[1]);
+        Assert.Contains("appkit-hint", hint.Classes);
+
+        var app = global::Avalonia.Application.Current!;
+        Assert.True(app.TryGetResource("AppKitSecondaryTextBrush", global::Avalonia.Styling.ThemeVariant.Light, out var lightObj));
+        Assert.True(app.TryGetResource("AppKitSecondaryTextBrush", global::Avalonia.Styling.ThemeVariant.Dark, out var darkObj));
+        var lightBrush = Assert.IsAssignableFrom<global::Avalonia.Media.ISolidColorBrush>(lightObj);
+        var darkBrush = Assert.IsAssignableFrom<global::Avalonia.Media.ISolidColorBrush>(darkObj);
+        Assert.NotEqual(lightBrush.Color, darkBrush.Color);
+    }
+
+    private sealed class InlineCommand(Action run) : System.Windows.Input.ICommand
+    {
+        public event EventHandler? CanExecuteChanged { add { } remove { } }
+        public bool CanExecute(object? parameter) => true;
+        public void Execute(object? parameter) => run();
+    }
+
     private sealed class BannerHostViewModel : INotifyPropertyChanged
     {
         private string? _errorText;

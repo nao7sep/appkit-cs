@@ -1,3 +1,4 @@
+using System.Windows.Input;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -33,6 +34,15 @@ public partial class ResultBanner : UserControl
     public static readonly StyledProperty<bool> IsDismissibleProperty =
         AvaloniaProperty.Register<ResultBanner, bool>(nameof(IsDismissible), defaultValue: true);
 
+    public static readonly StyledProperty<string?> CountTextProperty =
+        AvaloniaProperty.Register<ResultBanner, string?>(nameof(CountText));
+
+    public static readonly StyledProperty<bool> IsBarProperty =
+        AvaloniaProperty.Register<ResultBanner, bool>(nameof(IsBar));
+
+    public static readonly StyledProperty<ICommand?> DismissCommandProperty =
+        AvaloniaProperty.Register<ResultBanner, ICommand?>(nameof(DismissCommand));
+
     public string? Message
     {
         get => GetValue(MessageProperty);
@@ -55,6 +65,27 @@ public partial class ResultBanner : UserControl
     {
         get => GetValue(IsDismissibleProperty);
         set => SetValue(IsDismissibleProperty, value);
+    }
+
+    /// <summary>Optional secondary count text shown before the dismiss button (for stacked errors).</summary>
+    public string? CountText
+    {
+        get => GetValue(CountTextProperty);
+        set => SetValue(CountTextProperty, value);
+    }
+
+    /// <summary>Renders as a full-width docked bar (bottom hairline only, square corners) instead of an inset card.</summary>
+    public bool IsBar
+    {
+        get => GetValue(IsBarProperty);
+        set => SetValue(IsBarProperty, value);
+    }
+
+    /// <summary>Optional command executed when the user clicks the dismiss button.</summary>
+    public ICommand? DismissCommand
+    {
+        get => GetValue(DismissCommandProperty);
+        set => SetValue(DismissCommandProperty, value);
     }
 
     /// <summary>Raised when the user clicks the banner's dismiss button.</summary>
@@ -82,7 +113,9 @@ public partial class ResultBanner : UserControl
         if (change.Property == MessageProperty ||
             change.Property == SeverityProperty ||
             change.Property == DismissLabelProperty ||
-            change.Property == IsDismissibleProperty)
+            change.Property == IsDismissibleProperty ||
+            change.Property == CountTextProperty ||
+            change.Property == IsBarProperty)
         {
             SyncState();
         }
@@ -90,7 +123,18 @@ public partial class ResultBanner : UserControl
 
     private void OnCloseClicked(object? sender, RoutedEventArgs e)
     {
-        Clear();
+        if (DismissCommand is { } command)
+        {
+            if (command.CanExecute(null))
+            {
+                command.Execute(null);
+            }
+        }
+        else
+        {
+            Clear();
+        }
+
         Dismissed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -99,21 +143,26 @@ public partial class ResultBanner : UserControl
         var hasMessage = !string.IsNullOrWhiteSpace(Message);
         IsVisible = hasMessage;
         MessageText.Text = Message ?? string.Empty;
+        var hasCount = !string.IsNullOrWhiteSpace(CountText);
+        CountLabel.IsVisible = hasCount;
+        CountLabel.Text = CountText ?? string.Empty;
         CloseButton.IsVisible = IsDismissible;
 
         var dismissText = string.IsNullOrWhiteSpace(DismissLabel) ? "Dismiss" : DismissLabel;
         AutomationProperties.SetName(CloseButton, dismissText);
         ToolTip.SetTip(CloseButton, dismissText);
 
+        BannerBorder.Classes.Set("bar", IsBar);
         BannerBorder.Classes.Set("error", Severity == ResultBannerSeverity.Error);
         BannerBorder.Classes.Set("warning", Severity == ResultBannerSeverity.Warning);
         BannerBorder.Classes.Set("info", Severity == ResultBannerSeverity.Info);
 
+        var liveSetting = Severity == ResultBannerSeverity.Error
+            ? AutomationLiveSetting.Assertive
+            : AutomationLiveSetting.Polite;
+        AutomationProperties.SetName(this, Message ?? string.Empty);
+        AutomationProperties.SetLiveSetting(this, liveSetting);
         AutomationProperties.SetName(BannerBorder, Message ?? string.Empty);
-        AutomationProperties.SetLiveSetting(
-            BannerBorder,
-            Severity == ResultBannerSeverity.Error
-                ? AutomationLiveSetting.Assertive
-                : AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(BannerBorder, liveSetting);
     }
 }
