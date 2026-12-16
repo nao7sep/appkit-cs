@@ -98,10 +98,10 @@
   <Style Selector="Button.accent:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="TextElement.Foreground" Value="{DynamicResource AppKitAccentForegroundBrush}" />
   </Style>
-  <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button.accent:pointerover:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="TextElement.Foreground" Value="{DynamicResource AppKitAccentForegroundBrush}" />
   </Style>
-  <Style Selector="Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button.accent:pressed:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="TextElement.Foreground" Value="{DynamicResource AppKitAccentForegroundBrush}" />
   </Style>
 
