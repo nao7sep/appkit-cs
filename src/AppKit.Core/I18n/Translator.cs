@@ -9,11 +9,10 @@ namespace AppKit.Core.I18n;
 /// </summary>
 public sealed class Translator
 {
-    public const string DefaultErrorDetailKey = "failure.withDetail";
+    private const string ErrorDetailKey = "failure.withDetail";
 
     private readonly Catalogue _catalogue;
     private readonly Catalogue _english;
-    private readonly string _errorDetailKey;
 
     public string Tag { get; }
     public CultureInfo Culture { get; }
@@ -22,21 +21,19 @@ public sealed class Translator
         string tag,
         Catalogue catalogue,
         Catalogue english,
-        CultureInfo? computerCulture = null,
-        string errorDetailKey = DefaultErrorDetailKey)
+        CultureInfo? computerCulture = null)
     {
         Tag = tag ?? throw new ArgumentNullException(nameof(tag));
         _catalogue = catalogue ?? throw new ArgumentNullException(nameof(catalogue));
         _english = english ?? throw new ArgumentNullException(nameof(english));
         Culture = Languages.FormattingCulture(tag, computerCulture ?? CultureInfo.CurrentCulture);
-        _errorDetailKey = string.IsNullOrWhiteSpace(errorDetailKey) ? DefaultErrorDetailKey : errorDetailKey;
     }
 
-    public static Translator For(string tag, CultureInfo? computerCulture = null, string errorDetailKey = DefaultErrorDetailKey)
+    public static Translator For(string tag, CultureInfo? computerCulture = null)
     {
         var primary = Catalogue.For(tag);
         var english = tag == Languages.English ? primary : Catalogue.For(Languages.English);
-        return new Translator(tag, primary, english, computerCulture, errorDetailKey);
+        return new Translator(tag, primary, english, computerCulture);
     }
 
     /// <summary>Translates a key with optional named placeholder substitutions and plural selection via <c>count</c>.</summary>
@@ -57,16 +54,8 @@ public sealed class Translator
             return summary;
         }
 
-        if (_catalogue.TryGet(_errorDetailKey, out _) || _english.TryGet(_errorDetailKey, out _))
-        {
-            return T(_errorDetailKey, ("summary", summary), ("detail", message.ErrorDetail));
-        }
-
-        return $"{summary} ({message.ErrorDetail})";
+        return T(ErrorDetailKey, ("summary", summary), ("detail", message.ErrorDetail));
     }
-
-    /// <summary>Formats an integer using locale grouping separators (<c>N0</c>).</summary>
-    public string Number(long value) => value.ToString("N0", Culture);
 
     /// <summary>Formats an instant in <paramref name="zone"/> with locale short date and short time (date + minute).</summary>
     public string DateAndMinute(DateTimeOffset moment, TimeZoneInfo zone)
@@ -74,33 +63,6 @@ public sealed class Translator
         ArgumentNullException.ThrowIfNull(zone);
         var local = TimeZoneInfo.ConvertTime(moment, zone);
         var pattern = $"{Culture.DateTimeFormat.ShortDatePattern} {Culture.DateTimeFormat.ShortTimePattern}";
-        return local.ToString(pattern, Culture);
-    }
-
-    /// <summary>
-    /// Formats an instant in <paramref name="zone"/> with locale short date and long time
-    /// (date + second, optionally including milliseconds using the locale decimal separator).
-    /// </summary>
-    public string DateAndSecond(DateTimeOffset moment, TimeZoneInfo zone, bool milliseconds = false)
-    {
-        ArgumentNullException.ThrowIfNull(zone);
-        var local = TimeZoneInfo.ConvertTime(moment, zone);
-        var timePattern = Culture.DateTimeFormat.LongTimePattern;
-        if (milliseconds)
-        {
-            var sep = Culture.NumberFormat.NumberDecimalSeparator;
-            var secondsIndex = timePattern.IndexOf("ss", StringComparison.Ordinal);
-            if (secondsIndex >= 0)
-            {
-                timePattern = timePattern.Insert(secondsIndex + 2, $"'{sep}'fff");
-            }
-            else
-            {
-                timePattern += $"'{sep}'fff";
-            }
-        }
-
-        var pattern = $"{Culture.DateTimeFormat.ShortDatePattern} {timePattern}";
         return local.ToString(pattern, Culture);
     }
 

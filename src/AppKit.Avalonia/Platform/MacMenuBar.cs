@@ -11,33 +11,7 @@ using Avalonia.Threading;
 
 namespace AppKit.Avalonia.Platform;
 
-/// <summary>Localized label provider for <see cref="MacMenuBar"/>.</summary>
-public sealed record MacMenuBarLabels
-{
-    public Func<string, string> About { get; init; } = app => $"About {app}";
-    public Func<string> Settings { get; init; } = () => "Settings…";
-    public Func<string> Services { get; init; } = () => "Services";
-    public Func<string, string> Hide { get; init; } = app => $"Hide {app}";
-    public Func<string> HideOthers { get; init; } = () => "Hide Others";
-    public Func<string> ShowAll { get; init; } = () => "Show All";
-    public Func<string, string> Quit { get; init; } = app => $"Quit {app}";
-
-    public Func<string> Edit { get; init; } = () => "Edit";
-    public Func<string> Undo { get; init; } = () => "Undo";
-    public Func<string> Redo { get; init; } = () => "Redo";
-    public Func<string> Cut { get; init; } = () => "Cut";
-    public Func<string> Copy { get; init; } = () => "Copy";
-    public Func<string> Paste { get; init; } = () => "Paste";
-    public Func<string> SelectAll { get; init; } = () => "Select All";
-
-    public Func<string> Window { get; init; } = () => "Window";
-    public Func<string> CloseWindow { get; init; } = () => "Close Window";
-    public Func<string> Minimize { get; init; } = () => "Minimize";
-    public Func<string> Zoom { get; init; } = () => "Zoom";
-    public Func<string> BringAllToFront { get; init; } = () => "Bring All to Front";
-}
-
-/// <summary>Configuration for <see cref="MacMenuBar.Install"/>.</summary>
+/// <summary>Configuration for <see cref="MacMenuBar.Install"/>. Menu labels resolve from <c>nativeMenu.*</c> keys in <see cref="Localizer"/>.</summary>
 public sealed record MacMenuBarOptions
 {
     public required string AppName { get; init; }
@@ -47,7 +21,6 @@ public sealed record MacMenuBarOptions
     public Func<bool>? CanShowAppDialogs { get; init; }
     public bool IncludeCloseWindowItem { get; init; } = true;
     public Func<InputElement, string, Action?>? CustomEditHandler { get; init; }
-    public MacMenuBarLabels Labels { get; init; } = new();
     public IAppLogger? Logger { get; init; }
 }
 
@@ -105,7 +78,7 @@ public static class MacMenuBar
     private static IntPtr s_actionTarget;
     private static bool s_editActionsTaught;
 
-    public static bool Installed { get; private set; }
+    internal static bool Installed { get; private set; }
 
     /// <summary>Returns the required Avalonia macOS platform options disabling Avalonia's own <c>NativeMenu</c>.</summary>
     public static MacOSPlatformOptions PlatformOptions() => new() { DisableNativeMenus = true };
@@ -135,58 +108,63 @@ public static class MacMenuBar
     /// <summary>Computes the pure menu structure for <paramref name="options"/> (testable on all OSes).</summary>
     internal static IReadOnlyList<MenuSectionSpec> BuildLayout(MacMenuBarOptions options, bool includeEditKeys)
     {
-        var labels = options.Labels;
         var appItems = new List<MenuItemSpec?>();
 
         if (options.ShowAbout is not null)
         {
-            appItems.Add(new MenuItemSpec(labels.About(options.AppName), "showAbout:", TargetsApp: true));
+            appItems.Add(new MenuItemSpec(MenuText("nativeMenu.about", $"About {options.AppName}"), "showAbout:", TargetsApp: true));
             appItems.Add(null);
         }
 
         if (options.ShowSettings is not null)
         {
-            appItems.Add(new MenuItemSpec(labels.Settings(), "showSettings:", ",", Modifiers.Command, TargetsApp: true));
+            appItems.Add(new MenuItemSpec(MenuText("nativeMenu.settings", "Settings…"), "showSettings:", ",", Modifiers.Command, TargetsApp: true));
             appItems.Add(null);
         }
 
-        appItems.Add(new MenuItemSpec(labels.Services(), null, IsServicesSubmenu: true));
+        appItems.Add(new MenuItemSpec(MenuText("nativeMenu.services", "Services"), null, IsServicesSubmenu: true));
         appItems.Add(null);
-        appItems.Add(new MenuItemSpec(labels.Hide(options.AppName), "hide:", "h", Modifiers.Command));
-        appItems.Add(new MenuItemSpec(labels.HideOthers(), "hideOtherApplications:", "h", Modifiers.Command | Modifiers.Option));
-        appItems.Add(new MenuItemSpec(labels.ShowAll(), "unhideAllApplications:"));
+        appItems.Add(new MenuItemSpec(MenuText("nativeMenu.hide", $"Hide {options.AppName}"), "hide:", "h", Modifiers.Command));
+        appItems.Add(new MenuItemSpec(MenuText("nativeMenu.hideOthers", "Hide Others"), "hideOtherApplications:", "h", Modifiers.Command | Modifiers.Option));
+        appItems.Add(new MenuItemSpec(MenuText("nativeMenu.showAll", "Show All"), "unhideAllApplications:"));
         appItems.Add(null);
-        appItems.Add(new MenuItemSpec(labels.Quit(options.AppName), "quit:", "q", Modifiers.Command, TargetsApp: true));
+        appItems.Add(new MenuItemSpec(MenuText("nativeMenu.quit", $"Quit {options.AppName}"), "quit:", "q", Modifiers.Command, TargetsApp: true));
 
         var editItems = new List<MenuItemSpec?>
         {
-            new MenuItemSpec(labels.Undo(), "undo:", includeEditKeys ? "z" : "", includeEditKeys ? Modifiers.Command : Modifiers.None),
-            new MenuItemSpec(labels.Redo(), "redo:", includeEditKeys ? "z" : "", includeEditKeys ? Modifiers.Command | Modifiers.Shift : Modifiers.None),
+            new MenuItemSpec(MenuText("nativeMenu.undo", "Undo"), "undo:", includeEditKeys ? "z" : "", includeEditKeys ? Modifiers.Command : Modifiers.None),
+            new MenuItemSpec(MenuText("nativeMenu.redo", "Redo"), "redo:", includeEditKeys ? "z" : "", includeEditKeys ? Modifiers.Command | Modifiers.Shift : Modifiers.None),
             null,
-            new MenuItemSpec(labels.Cut(), "cut:", includeEditKeys ? "x" : "", includeEditKeys ? Modifiers.Command : Modifiers.None),
-            new MenuItemSpec(labels.Copy(), "copy:", includeEditKeys ? "c" : "", includeEditKeys ? Modifiers.Command : Modifiers.None),
-            new MenuItemSpec(labels.Paste(), "paste:", includeEditKeys ? "v" : "", includeEditKeys ? Modifiers.Command : Modifiers.None),
-            new MenuItemSpec(labels.SelectAll(), "selectAll:", includeEditKeys ? "a" : "", includeEditKeys ? Modifiers.Command : Modifiers.None),
+            new MenuItemSpec(MenuText("nativeMenu.cut", "Cut"), "cut:", includeEditKeys ? "x" : "", includeEditKeys ? Modifiers.Command : Modifiers.None),
+            new MenuItemSpec(MenuText("nativeMenu.copy", "Copy"), "copy:", includeEditKeys ? "c" : "", includeEditKeys ? Modifiers.Command : Modifiers.None),
+            new MenuItemSpec(MenuText("nativeMenu.paste", "Paste"), "paste:", includeEditKeys ? "v" : "", includeEditKeys ? Modifiers.Command : Modifiers.None),
+            new MenuItemSpec(MenuText("nativeMenu.selectAll", "Select All"), "selectAll:", includeEditKeys ? "a" : "", includeEditKeys ? Modifiers.Command : Modifiers.None),
         };
 
         var windowItems = new List<MenuItemSpec?>();
         if (options.IncludeCloseWindowItem)
         {
-            windowItems.Add(new MenuItemSpec(labels.CloseWindow(), "performClose:", "w", Modifiers.Command));
+            windowItems.Add(new MenuItemSpec(MenuText("nativeMenu.closeWindow", "Close Window"), "performClose:", "w", Modifiers.Command));
             windowItems.Add(null);
         }
 
-        windowItems.Add(new MenuItemSpec(labels.Minimize(), "performMiniaturize:", "m", Modifiers.Command));
-        windowItems.Add(new MenuItemSpec(labels.Zoom(), "performZoom:"));
+        windowItems.Add(new MenuItemSpec(MenuText("nativeMenu.minimize", "Minimize"), "performMiniaturize:", "m", Modifiers.Command));
+        windowItems.Add(new MenuItemSpec(MenuText("nativeMenu.zoom", "Zoom"), "performZoom:"));
         windowItems.Add(null);
-        windowItems.Add(new MenuItemSpec(labels.BringAllToFront(), "arrangeInFront:"));
+        windowItems.Add(new MenuItemSpec(MenuText("nativeMenu.bringAllToFront", "Bring All to Front"), "arrangeInFront:"));
 
         return
         [
             new MenuSectionSpec(options.AppName, appItems),
-            new MenuSectionSpec(labels.Edit(), editItems),
-            new MenuSectionSpec(labels.Window(), windowItems),
+            new MenuSectionSpec(MenuText("nativeMenu.edit", "Edit"), editItems),
+            new MenuSectionSpec(MenuText("nativeMenu.window", "Window"), windowItems),
         ];
+    }
+
+    private static string MenuText(string key, string fallback)
+    {
+        var translated = Localizer.T(key);
+        return string.Equals(translated, key, StringComparison.Ordinal) ? fallback : translated;
     }
 
     /// <summary>Resolves an edit action against a focused Avalonia control (pure helper testable on all platforms).</summary>

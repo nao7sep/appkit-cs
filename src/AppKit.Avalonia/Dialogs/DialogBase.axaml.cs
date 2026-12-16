@@ -22,11 +22,10 @@ public enum DialogButtonKind
 
 /// <summary>Descriptor for a footer action button in <see cref="DialogBase"/>.</summary>
 public sealed record DialogButton(
-    string LabelKey,
+    string Label,
     string Tag,
     DialogButtonKind Kind = DialogButtonKind.Secondary,
-    bool IsDefault = false,
-    bool IsRawLabel = false);
+    bool IsDefault = false);
 
 /// <summary>
 /// Shared modal dialog base with standard modal sizing, focus, and dismiss behavior:
@@ -54,14 +53,14 @@ public partial class DialogBase : Window
     public string? Result { get; protected set; }
 
     /// <summary>True while an asynchronous commit operation is running and close paths are locked.</summary>
-    public bool IsBusy => _isBusy;
+    internal bool IsBusy => _isBusy;
 
     /// <summary>Override in draft dialogs to report unsaved edits requiring discard confirmation.</summary>
     protected virtual bool HasUnsavedChanges => false;
 
-    /// <summary>Label keys or raw text used for the unsaved-changes confirmation prompt.</summary>
-    protected virtual (string Title, string Message, string DiscardLabel, string CancelLabel, bool RawLabels) DiscardPrompt =>
-        ("Unsaved changes", "Discard your unsaved changes?", "Discard", "Cancel", true);
+    /// <summary>Localization keys used for the unsaved-changes confirmation prompt.</summary>
+    protected virtual (string TitleKey, string MessageKey, string DiscardLabelKey, string CancelLabelKey) DiscardPrompt =>
+        ("common.unsavedTitle", "common.unsavedMessage", "common.discard", "common.cancel");
 
     public DialogBase()
     {
@@ -98,11 +97,16 @@ public partial class DialogBase : Window
     }
 
     /// <summary>
-    /// Populates the footer button bar: secondary/cancel buttons are placed before primary and
-    /// destructive buttons, destructive buttons are never default, and initial focus defaults safely
-    /// to Cancel on destructive dialogs (or the dialog itself when no safe button exists).
+    /// Populates the footer button bar using localization keys: secondary/cancel buttons are placed
+    /// before primary and destructive buttons, destructive buttons are never default, and initial
+    /// focus defaults safely to Cancel on destructive dialogs (or the dialog itself when no safe
+    /// button exists).
     /// </summary>
-    protected void SetButtons(params DialogButton[] buttons)
+    protected void SetButtons(params DialogButton[] buttons) => SetButtonsCore(buttons, localize: true);
+
+    internal void SetRawButtons(params DialogButton[] buttons) => SetButtonsCore(buttons, localize: false);
+
+    private void SetButtonsCore(DialogButton[] buttons, bool localize)
     {
         ArgumentNullException.ThrowIfNull(buttons);
         ButtonPanel.Children.Clear();
@@ -131,13 +135,13 @@ public partial class DialogBase : Window
                 HorizontalContentAlignment = HorizontalAlignment.Center,
             };
 
-            if (spec.IsRawLabel)
+            if (localize)
             {
-                button.Content = spec.LabelKey;
+                Localized.SetContent(button, spec.Label);
             }
             else
             {
-                Localized.SetContent(button, spec.LabelKey);
+                button.Content = spec.Label;
             }
 
             switch (spec.Kind)
@@ -217,7 +221,7 @@ public partial class DialogBase : Window
     }
 
     /// <summary>Applies the modal display bounds for <paramref name="owner"/>'s screen prior to showing.</summary>
-    public void ApplyBounds(Window? owner)
+    internal void ApplyBounds(Window? owner)
     {
         var screen = owner?.Screens?.ScreenFromWindow(owner) ?? Screens?.Primary;
         if (screen is not null)
@@ -298,12 +302,6 @@ public partial class DialogBase : Window
         BandContent.IsEnabled = !busy;
         DialogContent.IsEnabled = !busy;
         ButtonPanel.IsEnabled = !busy;
-        OnBusyChanged(busy);
-    }
-
-    /// <summary>Optional hook invoked whenever <see cref="IsBusy"/> changes.</summary>
-    protected virtual void OnBusyChanged(bool busy)
-    {
     }
 
     /// <summary>
@@ -321,8 +319,7 @@ public partial class DialogBase : Window
         Console.Error.WriteLine($"AppKit.DialogBase commit failed: {AppKit.Core.Logging.CredentialMask.Apply(exception.Message)}");
     }
 
-    /// <summary>Returns true when <paramref name="tag"/> is a cancel/dismiss button that should route through close guards.</summary>
-    protected virtual bool IsDismissTag(string tag) =>
+    private static bool IsDismissTag(string tag) =>
         string.Equals(tag, "cancel", StringComparison.OrdinalIgnoreCase);
 
     protected override void OnOpened(EventArgs e)
@@ -472,12 +469,15 @@ public partial class DialogBase : Window
 
     private async Task<bool> ShowDiscardConfirmationAsync()
     {
-        var (title, message, discardLabel, cancelLabel, raw) = DiscardPrompt;
-        var confirm = raw
-            ? ConfirmDialog.CreateRaw(title, message, discardLabel, cancelLabel, destructive: true)
-            : new ConfirmDialog(title, message, discardLabel, cancelLabel, destructive: true);
+        var (titleKey, messageKey, discardKey, cancelKey) = DiscardPrompt;
+        var confirm = MessageDialog.Confirm(
+            Localizer.T(titleKey),
+            Localizer.T(messageKey),
+            Localizer.T(discardKey),
+            Localizer.T(cancelKey),
+            destructive: true);
         var answer = await confirm.ShowBoundedAsync(this);
-        return string.Equals(answer, ConfirmDialog.ConfirmTag, StringComparison.Ordinal);
+        return string.Equals(answer, MessageDialog.ConfirmTag, StringComparison.Ordinal);
     }
 
     private static bool ShowsOver(Window? owner) =>

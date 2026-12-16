@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="AppKit.Core.Tests" />
+    <InternalsVisibleTo Include="AppKit.Avalonia.Tests" />
   </ItemGroup>
 
 </Project>

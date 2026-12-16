@@ -194,8 +194,8 @@ public sealed class StorageAndTimestampTests : IDisposable
         var format = new FileFormat("daynote", "config", 1);
         Assert.Equal("format = \"daynote/config@1\"\n", FileHeader.TomlLine(format));
 
-        var root = FileHeader.JsonRoot(format);
-        root["theme"] = "dark";
+        var root = new JsonObject { ["theme"] = "dark" };
+        FileHeader.WriteJson(root, format);
         Assert.Equal("format", root.First().Key);
 
         FileHeader.ReadJson(root, format, "config.json");

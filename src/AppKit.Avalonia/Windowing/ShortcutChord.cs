@@ -95,7 +95,7 @@ public sealed class ShortcutChord : IEquatable<ShortcutChord>
     public static ShortcutChord Plain(Key key) => Exact(key, KeyModifiers.None);
 
     /// <summary>Creates a named-key chord requiring exact <paramref name="key"/> and <paramref name="modifiers"/>.</summary>
-    public static ShortcutChord Exact(Key key, KeyModifiers modifiers = KeyModifiers.None)
+    internal static ShortcutChord Exact(Key key, KeyModifiers modifiers = KeyModifiers.None)
     {
         if (key == Key.None)
         {

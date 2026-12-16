@@ -92,7 +92,7 @@ public static class WindowMetrics
     }
 
     /// <summary>Validates saved window geometry against any display in <paramref name="screens"/>.</summary>
-    public static bool CanRestoreWindowGeometry(
+    internal static bool CanRestoreWindowGeometry(
         int? x,
         int? y,
         double? width,
@@ -144,18 +144,14 @@ public static class WindowMetrics
     /// <c>min(680 px, 85% of target display working area - OS title-bar chrome)</c>.
     /// Falls back to <see cref="DialogHeightCap"/> when display dimensions are unavailable.
     /// </summary>
-    public static double DialogMaxHeight(
-        double workingAreaHeightPx,
-        double scale,
-        double chromeHeight = DefaultDialogChromeHeight,
-        double cap = DialogHeightCap)
+    public static double DialogMaxHeight(double workingAreaHeightPx, double scale)
     {
         if (workingAreaHeightPx <= 0 || scale <= 0 || !double.IsFinite(scale))
         {
-            return cap;
+            return DialogHeightCap;
         }
 
-        var displayBound = workingAreaHeightPx / scale * DialogHeightFraction - Math.Max(0.0, chromeHeight);
-        return Math.Max(MinimumDialogHeight, Math.Min(cap, displayBound));
+        var displayBound = workingAreaHeightPx / scale * DialogHeightFraction - DefaultDialogChromeHeight;
+        return Math.Max(MinimumDialogHeight, Math.Min(DialogHeightCap, displayBound));
     }
 }

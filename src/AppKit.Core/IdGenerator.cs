@@ -10,7 +10,7 @@ public static class IdGenerator
 {
     public const string UrlSafeAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
     public const int DefaultLength = 21;
-    public const int DefaultMaxUniqueAttempts = 1000;
+    private const int MaxUniqueAttempts = 1000;
 
     /// <summary>Generates a cryptographically random URL-safe identifier.</summary>
     public static string New(int length = DefaultLength)
@@ -23,17 +23,13 @@ public static class IdGenerator
     /// Generates an identifier that does not collide with <paramref name="existingIds"/>
     /// under case-insensitive comparison (safe for case-insensitive filesystems).
     /// </summary>
-    public static string NewUnique(
-        IEnumerable<string> existingIds,
-        int length = DefaultLength,
-        int maxAttempts = DefaultMaxUniqueAttempts)
+    public static string NewUnique(IEnumerable<string> existingIds, int length = DefaultLength)
     {
         ArgumentNullException.ThrowIfNull(existingIds);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxAttempts);
 
         var taken = new HashSet<string>(existingIds, StringComparer.OrdinalIgnoreCase);
-        for (var attempt = 0; attempt < maxAttempts; attempt++)
+        for (var attempt = 0; attempt < MaxUniqueAttempts; attempt++)
         {
             var candidate = New(length);
             if (!taken.Contains(candidate))
@@ -43,6 +39,6 @@ public static class IdGenerator
         }
 
         throw new InvalidOperationException(
-            $"Could not generate a unique {length}-character identifier after {maxAttempts} attempts.");
+            $"Could not generate a unique {length}-character identifier after {MaxUniqueAttempts} attempts.");
     }
 }

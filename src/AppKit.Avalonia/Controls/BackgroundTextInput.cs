@@ -19,7 +19,7 @@ public static class BackgroundTextInput
     /// <summary>Swappable front-window check for headless unit tests.</summary>
     internal static Func<WindowBase, bool> IsInFront { get; set; } = window => window.IsActive;
 
-    public static bool Installed { get; private set; }
+    internal static bool Installed { get; private set; }
 
     /// <summary>Installs the global class handlers once on macOS (or unconditionally when forced by tests).</summary>
     public static void Install(IAppLogger? logger = null)

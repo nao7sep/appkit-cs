@@ -23,11 +23,6 @@ public sealed class TextCleanupTests
         var japaneseName = "山田\u3000太郎";
         Assert.Equal(japaneseName, TextCleanup.SingleLine(japaneseName));
         Assert.Equal("山田 太郎", TextCleanup.SingleLine(japaneseName, minify: true));
-
-        var keepBreaks = "  a\r\n  b  ";
-        Assert.Equal("a\r\n  b", TextCleanup.SingleLine(keepBreaks, keepLineBreaks: true));
-        // Minify wins over keepLineBreaks.
-        Assert.Equal("a b", TextCleanup.SingleLine(keepBreaks, minify: true, keepLineBreaks: true));
     }
 
     [Fact]
@@ -40,17 +35,11 @@ public sealed class TextCleanupTests
     }
 
     [Fact]
-    public void Multiline_HandlesLineBreakPairsAndOptions()
+    public void Multiline_HandlesLineBreakPairs()
     {
         // LF+CR is two breaks; CR+CRLF is two breaks.
         Assert.Equal("a\n\nb", TextCleanup.Multiline("a\n\rb"));
         Assert.Equal("a\n\nb", TextCleanup.Multiline("a\r\r\nb"));
-
-        // Markdown hard line breaks: trimLineEnds: false preserves trailing spaces, still drops edge blank lines.
-        Assert.Equal("a  \nb", TextCleanup.Multiline("\n  \na  \nb\n\u3000\n", trimLineEnds: false));
-
-        // Collapsing interior blank runs keeps one blank line.
-        Assert.Equal("a\n\nb", TextCleanup.Multiline("a\n\n\n   \nb", collapseBlankRuns: true));
     }
 
     [Fact]

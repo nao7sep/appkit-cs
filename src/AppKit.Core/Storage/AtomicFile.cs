@@ -13,7 +13,7 @@ public static class AtomicFile
     private const string TempTokenAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
 
     /// <summary>Fixed length of the lowercase alphanumeric discriminator token in sibling temp filenames.</summary>
-    public const int TempTokenLength = 16;
+    internal const int TempTokenLength = 16;
 
     private static readonly UTF8Encoding s_utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private const UnixFileMode OwnerReadWrite = UnixFileMode.UserRead | UnixFileMode.UserWrite;

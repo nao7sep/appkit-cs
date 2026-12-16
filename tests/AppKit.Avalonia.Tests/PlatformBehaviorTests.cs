@@ -1,9 +1,7 @@
 using AppKit.Avalonia.Platform;
-using AppKit.Avalonia.Windowing;
+using AppKit.Core.I18n;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
-using Avalonia.Input;
-using Avalonia.Layout;
 using Xunit;
 
 namespace AppKit.Avalonia.Tests;
@@ -85,6 +83,16 @@ public sealed class PlatformBehaviorTests
         Assert.Equal("Window", sections[2].Title);
         Assert.Contains(sections[2].Items, item => item?.Action == "performClose:");
 
+        var ja = Catalogue.Parse("ja", """{"nativeMenu.edit":"編集","nativeMenu.window":"ウインドウ","nativeMenu.closeWindow":"ウインドウを閉じる"}""");
+        Localizer.Configure(tag => tag == "ja" ? ja : Catalogue.Empty(tag));
+        using (Localizer.Speaking("ja"))
+        {
+            var jaSections = MacMenuBar.BuildLayout(options, includeEditKeys: true);
+            Assert.Equal("編集", jaSections[1].Title);
+            Assert.Equal("ウインドウ", jaSections[2].Title);
+            Assert.Contains(jaSections[2].Items, item => item?.Title == "ウインドウを閉じる");
+        }
+
         var box = new TextBox { Text = "hello" };
         Assert.NotNull(MacMenuBar.ResolveEditCommand(box, "selectAll:"));
         Assert.Null(MacMenuBar.ResolveEditCommand(new TextBox(), "selectAll:"));
@@ -101,17 +109,6 @@ public sealed class PlatformBehaviorTests
         Assert.Equal(MacMenuBar.EditRoute.Forward, MacMenuBar.RouteEdit(isCommandKeyDownFromMenuItem: true, hasEditTarget: false));
         Assert.Equal(MacMenuBar.EditRoute.EditField, MacMenuBar.RouteEdit(isCommandKeyDownFromMenuItem: false, hasEditTarget: true));
         Assert.Equal(MacMenuBar.EditRoute.None, MacMenuBar.RouteEdit(isCommandKeyDownFromMenuItem: false, hasEditTarget: false));
-    }
-
-    [Fact]
-    public void SplitterKeyboard_ResizesAlongAxisAndClampsToBounds()
-    {
-        Assert.Equal(216.0, SplitterKeyboard.Resize(Key.Right, Orientation.Horizontal, 200, 120, 400, paneBefore: true));
-        Assert.Equal(184.0, SplitterKeyboard.Resize(Key.Right, Orientation.Horizontal, 200, 120, 400, paneBefore: false));
-        Assert.Equal(120.0, SplitterKeyboard.Resize(Key.Home, Orientation.Horizontal, 200, 120, 400, paneBefore: true));
-        Assert.Equal(400.0, SplitterKeyboard.Resize(Key.End, Orientation.Horizontal, 200, 120, 400, paneBefore: true));
-        Assert.Null(SplitterKeyboard.Resize(Key.Up, Orientation.Horizontal, 200, 120, 400, paneBefore: true));
-        Assert.Equal(184.0, SplitterKeyboard.Resize(Key.Up, Orientation.Vertical, 200, 120, 400, paneBefore: true));
     }
 
     private sealed class DisposableAction(Action onDispose) : IDisposable

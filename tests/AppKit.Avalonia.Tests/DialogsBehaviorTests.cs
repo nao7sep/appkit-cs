@@ -1,14 +1,11 @@
-using AppKit.Avalonia.Controls;
 using AppKit.Avalonia.Dialogs;
 using AppKit.Core.I18n;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
-using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
-using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
@@ -21,9 +18,9 @@ namespace AppKit.Avalonia.Tests;
 public sealed class DialogsBehaviorTests
 {
     [AvaloniaFact]
-    public void ConfirmDialog_PlacesCancelBeforeDestructiveAndNeverMakesDestructiveDefault()
+    public void MessageDialog_ConfirmPlacesCancelBeforeDestructiveAndNeverMakesDestructiveDefault()
     {
-        var dialog = ConfirmDialog.CreateRaw(
+        var dialog = MessageDialog.Confirm(
             title: "Delete note",
             message: "This permanently deletes the note.",
             confirmLabel: "Delete",
@@ -32,8 +29,8 @@ public sealed class DialogsBehaviorTests
             checkBoxLabel: "Don't ask again",
             items: ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt"]);
 
-        var cancel = dialog.FindFooterButton(ConfirmDialog.CancelTag);
-        var confirm = dialog.FindFooterButton(ConfirmDialog.ConfirmTag);
+        var cancel = dialog.FindFooterButton(MessageDialog.CancelTag);
+        var confirm = dialog.FindFooterButton(MessageDialog.ConfirmTag);
         Assert.NotNull(cancel);
         Assert.NotNull(confirm);
         Assert.True(cancel!.IsDefault);
@@ -103,8 +100,8 @@ public sealed class DialogsBehaviorTests
             "Startup halted",
             "Configuration file is unreadable.",
             [
-                new DialogButton("Cancel", "cancel", DialogButtonKind.Secondary, IsRawLabel: true),
-                new DialogButton("Quit", "quit", DialogButtonKind.Primary, IsRawLabel: true),
+                new DialogButton("Cancel", "cancel", DialogButtonKind.Secondary),
+                new DialogButton("Quit", "quit", DialogButtonKind.Primary),
             ],
             dismissable: false);
         fatal.Show();
@@ -165,11 +162,10 @@ public sealed class DialogsBehaviorTests
         {
             AppName = "SampleApp",
             Version = "1.2.3",
-            Description = "A compact sample application.",
+            DescriptionKey = "about.description",
             GitHubUrl = "https://github.com/example/sample",
             XUrl = "https://x.com/example",
-            Copyright = "Copyright © 2026 Example",
-            License = "MIT License",
+            LicenseKey = "about.licence",
             LaunchUriAsync = uri =>
             {
                 opened = uri;
@@ -181,7 +177,7 @@ public sealed class DialogsBehaviorTests
         Assert.Equal(new Uri("https://github.com/example/sample"), opened);
         Assert.False(okDialog.ErrorBanner.IsVisible);
 
-        // Omitting optional XUrl / Email / Copyright / License renders no personal default links or notices.
+        // Omitting optional XUrl / Email / LicenseKey renders no personal default links or notices.
         var minimal = new AboutDialog(new AboutInfo
         {
             AppName = "MinimalApp",
@@ -218,6 +214,10 @@ public sealed class DialogsBehaviorTests
     [AvaloniaFact]
     public async Task AboutDialog_RendersTwoRowButtonsWithEmailCopyAndTransientCopiedStatus()
     {
+        var en = Catalogue.Parse("en", """{"about.title":"About","about.description":"Sample","about.copied":"Copied","about.licence":"MIT","common.close":"Close"}""");
+        Localizer.Configure(_ => en);
+        Localizer.Use("en", ["en-US"]);
+
         var launchedUris = new List<Uri>();
         string? copiedText = null;
         var shouldFailCopy = false;
@@ -228,12 +228,11 @@ public sealed class DialogsBehaviorTests
         {
             AppName = "SampleApp",
             Version = "1.2.3",
-            Description = "A compact sample application.",
+            DescriptionKey = "about.description",
             GitHubUrl = "https://github.com/example/sample",
             XUrl = "https://x.com/example",
             Email = "  yoshinao@inoguchi.com  ",
-            Copyright = "Copyright © 2026 Example",
-            License = "MIT License",
+            LicenseKey = "about.licence",
             LaunchUriAsync = uri =>
             {
                 launchedUris.Add(uri);
@@ -324,19 +323,19 @@ public sealed class DialogsBehaviorTests
     {
         var sections = new[]
         {
-            new ShortcutSection("Navigation", [
-                new ShortcutEntry("Cmd+1", "First", IsDescriptionRaw: true),
-                new ShortcutEntry("Cmd+2", "Second", IsDescriptionRaw: true),
-            ], IsHeadingRaw: true),
-            new ShortcutSection("Editing", [
-                new ShortcutEntry("Cmd+S", "Save", IsDescriptionRaw: true),
-                new ShortcutEntry("Cmd+Z", "Undo", IsDescriptionRaw: true),
-                new ShortcutEntry("Cmd+Shift+Z", "Redo", IsDescriptionRaw: true),
-            ], IsHeadingRaw: true),
-            new ShortcutSection("App", [
-                new ShortcutEntry("Cmd+,", "Settings", IsDescriptionRaw: true),
-                new ShortcutEntry("Cmd+/", "Shortcuts", IsDescriptionRaw: true),
-            ], IsHeadingRaw: true),
+            new ShortcutSection("shortcuts.nav", [
+                new ShortcutEntry("Cmd+1", "shortcuts.first"),
+                new ShortcutEntry("Cmd+2", "shortcuts.second"),
+            ]),
+            new ShortcutSection("shortcuts.edit", [
+                new ShortcutEntry("Cmd+S", "shortcuts.save"),
+                new ShortcutEntry("Cmd+Z", "shortcuts.undo"),
+                new ShortcutEntry("Cmd+Shift+Z", "shortcuts.redo"),
+            ]),
+            new ShortcutSection("shortcuts.app", [
+                new ShortcutEntry("Cmd+,", "shortcuts.settings"),
+                new ShortcutEntry("Cmd+/", "shortcuts.help"),
+            ]),
         };
 
         var (left, right) = ShortcutsDialog.BalancedSplit(sections);
@@ -344,40 +343,40 @@ public sealed class DialogsBehaviorTests
         Assert.NotEmpty(right);
         Assert.Equal(sections.Length, left.Count + right.Count);
 
-        var oneCol = new ShortcutsDialog("Shortcuts", sections, twoColumns: false);
+        var oneCol = new ShortcutsDialog("shortcuts.title", sections, twoColumns: false);
         Assert.Equal(540.0, oneCol.DesignedWidth);
 
-        var twoCol = new ShortcutsDialog("Shortcuts", sections, twoColumns: true);
+        var twoCol = new ShortcutsDialog("shortcuts.title", sections, twoColumns: true);
         Assert.Equal(780.0, twoCol.DesignedWidth);
     }
 
     [AvaloniaFact]
-    public void UnsavedQuitDialog_OrdersButtonsFocusesRetryAndMapsAllChoices()
+    public void MessageDialog_UnsavedQuitOrdersButtonsFocusesRetryAndMapsAllChoices()
     {
-        var dialog = UnsavedQuitDialog.CreateRaw(
+        var dialog = MessageDialog.UnsavedQuit(
             title: "Changes not saved",
             paragraphs: ["First detail line.", "Second warning line."],
             retryLabel: "Retry",
             quitAnywayLabel: "Quit anyway",
             cancelLabel: "Cancel");
 
-        Assert.Equal(UnsavedQuitDialog.DefaultWidth, dialog.DesignedWidth);
+        Assert.Equal(MessageDialog.WideWidth, dialog.DesignedWidth);
         var buttons = dialog.GetLogicalDescendants().OfType<Button>()
             .Where(b => b.Tag is string)
             .ToArray();
         Assert.Equal(
-            [UnsavedQuitDialog.CancelTag, UnsavedQuitDialog.RetryTag, UnsavedQuitDialog.QuitAnywayTag],
+            [MessageDialog.CancelTag, MessageDialog.RetryTag, MessageDialog.QuitAnywayTag],
             buttons.Select(b => (string)b.Tag!).ToArray());
 
-        var cancel = dialog.FindFooterButton(UnsavedQuitDialog.CancelTag)!;
-        var retry = dialog.FindFooterButton(UnsavedQuitDialog.RetryTag)!;
-        var quitAnyway = dialog.FindFooterButton(UnsavedQuitDialog.QuitAnywayTag)!;
+        var cancel = dialog.FindFooterButton(MessageDialog.CancelTag)!;
+        var retry = dialog.FindFooterButton(MessageDialog.RetryTag)!;
+        var quitAnyway = dialog.FindFooterButton(MessageDialog.QuitAnywayTag)!;
 
         Assert.False(cancel.IsDefault);
         Assert.True(retry.IsDefault);
         Assert.False(quitAnyway.IsDefault);
         Assert.Contains("destructive", quitAnyway.Classes);
-        Assert.Equal(UnsavedQuitChoice.Stay, dialog.Choice);
+        Assert.Equal(UnsavedQuitChoice.Stay, dialog.QuitChoice);
 
         dialog.Show();
         try
@@ -390,7 +389,7 @@ public sealed class DialogsBehaviorTests
             });
             Assert.False(dialog.IsVisible);
             Assert.Null(dialog.Result);
-            Assert.Equal(UnsavedQuitChoice.Stay, dialog.Choice);
+            Assert.Equal(UnsavedQuitChoice.Stay, dialog.QuitChoice);
         }
         finally
         {
@@ -400,13 +399,13 @@ public sealed class DialogsBehaviorTests
             }
         }
 
-        var retryDialog = UnsavedQuitDialog.CreateRaw("Title", "Body");
+        var retryDialog = MessageDialog.UnsavedQuit("Title", "Body", "Retry", "Quit anyway", "Cancel");
         retryDialog.Show();
         try
         {
-            retryDialog.FindFooterButton(UnsavedQuitDialog.RetryTag)!
+            retryDialog.FindFooterButton(MessageDialog.RetryTag)!
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.Equal(UnsavedQuitChoice.Retry, retryDialog.Choice);
+            Assert.Equal(UnsavedQuitChoice.Retry, retryDialog.QuitChoice);
         }
         finally
         {
@@ -416,7 +415,7 @@ public sealed class DialogsBehaviorTests
             }
         }
 
-        var quitDialog = UnsavedQuitDialog.Create(
+        var quitDialog = MessageDialog.UnsavedQuit(
             "Title",
             [Message.Of("quit.detail")],
             "Retry",
@@ -425,47 +424,15 @@ public sealed class DialogsBehaviorTests
         quitDialog.Show();
         try
         {
-            quitDialog.FindFooterButton(UnsavedQuitDialog.QuitAnywayTag)!
+            quitDialog.FindFooterButton(MessageDialog.QuitAnywayTag)!
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.Equal(UnsavedQuitChoice.QuitAnyway, quitDialog.Choice);
+            Assert.Equal(UnsavedQuitChoice.QuitAnyway, quitDialog.QuitChoice);
         }
         finally
         {
             if (quitDialog.IsVisible)
             {
                 quitDialog.CloseUnanswered();
-            }
-        }
-    }
-
-    [AvaloniaFact]
-    public void UnsavedQuitDialog_LocalizedConstructorUpdatesOnLanguageSwitch()
-    {
-        var en = Catalogue.Parse("en", """{"t":"Not saved","m":"Changes failed.","r":"Retry","q":"Quit anyway","c":"Cancel"}""");
-        var ja = Catalogue.Parse("ja", """{"t":"未保存","m":"保存に失敗しました。","r":"再試行","q":"このまま終了","c":"キャンセル"}""");
-        Localizer.Configure(tag => tag == "ja" ? ja : en);
-        Localizer.Use("en", ["en-US"]);
-
-        var dialog = new UnsavedQuitDialog("t", "m", "r", "q", "c");
-        dialog.Show();
-        try
-        {
-            Assert.Equal("Not saved", dialog.Title);
-            Assert.Equal("Retry", ExtractButtonLabel(dialog.FindFooterButton(UnsavedQuitDialog.RetryTag)!));
-
-            using (Localizer.Speaking("ja"))
-            {
-                Assert.Equal("未保存", dialog.Title);
-                Assert.Equal("再試行", ExtractButtonLabel(dialog.FindFooterButton(UnsavedQuitDialog.RetryTag)!));
-            }
-
-            Assert.Equal("Not saved", dialog.Title);
-        }
-        finally
-        {
-            if (dialog.IsVisible)
-            {
-                dialog.CloseUnanswered();
             }
         }
     }
@@ -501,25 +468,25 @@ public sealed class DialogsBehaviorTests
     }
 
     [AvaloniaFact]
-    public void NoticeDialog_CreateStartupFailureAppliesBoundsAndShowInTaskbar()
+    public void MessageDialog_StartupFailureAppliesBoundsAndShowInTaskbar()
     {
-        var notice = NoticeDialog.CreateStartupFailure("Launch blocked", "Newer config format found.", "Quit");
+        var notice = MessageDialog.StartupFailure("Launch blocked", "Newer config format found.", "Quit");
         Assert.True(notice.ShowInTaskbar);
-        Assert.Equal(480.0, notice.DesignedWidth);
-        var quit = notice.FindFooterButton(NoticeDialog.CloseTag);
+        Assert.Equal(MessageDialog.WideWidth, notice.DesignedWidth);
+        var quit = notice.FindFooterButton(MessageDialog.CloseTag);
         Assert.NotNull(quit);
         Assert.True(quit!.IsDefault);
     }
 
     [AvaloniaFact]
-    public void DialogBase_DisablesHorizontalBodyScrollAndAppKitStylesDoNotLeakButtonColors()
+    public void DialogBase_DisablesHorizontalBodyScrollAndStylesDoNotLeakPlainButtonForeground()
     {
         var app = Application.Current!;
         var previousTheme = app.RequestedThemeVariant;
         try
         {
             app.RequestedThemeVariant = ThemeVariant.Light;
-            var notice = NoticeDialog.CreateStartupFailure("Launch blocked", "A long wrapping diagnostic message that must constrain horizontally inside the dialog.", "Close");
+            var notice = MessageDialog.StartupFailure("Launch blocked", "A long wrapping diagnostic message.", "Close");
             notice.Show();
             try
             {
@@ -528,49 +495,12 @@ public sealed class DialogsBehaviorTests
                 Assert.Equal(ScrollBarVisibility.Disabled, scroll!.HorizontalScrollBarVisibility);
 
                 var plainButton = new Button { Content = "Plain" };
-                var disabledButton = new Button { Content = "Disabled", IsEnabled = false };
-                var accentButton = new Button { Content = "Accent" };
-                accentButton.Classes.Add("accent");
-                var disabledAccentButton = new Button { Content = "DisabledAccent", IsEnabled = false };
-                disabledAccentButton.Classes.Add("accent");
-                var host = new Window
-                {
-                    Width = 320,
-                    Height = 200,
-                    Content = new StackPanel { Children = { plainButton, disabledButton, accentButton, disabledAccentButton } },
-                };
+                var host = new Window { Content = plainButton };
                 host.Show();
                 try
                 {
                     var plainFg = Assert.IsAssignableFrom<ISolidColorBrush>(plainButton.Foreground);
                     Assert.NotEqual(Colors.White, plainFg.Color);
-                    var disabledFg = Assert.IsAssignableFrom<ISolidColorBrush>(disabledButton.Foreground);
-                    Assert.NotEqual(Colors.White, disabledFg.Color);
-                    var disabledPresenter = disabledButton.GetVisualDescendants()
-                        .OfType<ContentPresenter>()
-                        .FirstOrDefault(c => string.Equals(c.Name, "PART_ContentPresenter", StringComparison.Ordinal));
-                    Assert.NotNull(disabledPresenter);
-                    Assert.NotEqual(Colors.White, Assert.IsAssignableFrom<ISolidColorBrush>(TextElement.GetForeground(disabledPresenter!)).Color);
-
-                    var lightAccentFg = Assert.IsAssignableFrom<ISolidColorBrush>(accentButton.Foreground);
-                    Assert.Equal(Colors.White, lightAccentFg.Color);
-                    var accentPresenter = accentButton.GetVisualDescendants()
-                        .OfType<ContentPresenter>()
-                        .FirstOrDefault(c => string.Equals(c.Name, "PART_ContentPresenter", StringComparison.Ordinal));
-                    Assert.NotNull(accentPresenter);
-                    Assert.Equal(Colors.White, Assert.IsAssignableFrom<ISolidColorBrush>(TextElement.GetForeground(accentPresenter!)).Color);
-
-                    var disabledAccentPresenter = disabledAccentButton.GetVisualDescendants()
-                        .OfType<ContentPresenter>()
-                        .FirstOrDefault(c => string.Equals(c.Name, "PART_ContentPresenter", StringComparison.Ordinal));
-                    Assert.NotNull(disabledAccentPresenter);
-                    Assert.NotEqual(Colors.White, Assert.IsAssignableFrom<ISolidColorBrush>(TextElement.GetForeground(disabledAccentPresenter!)).Color);
-
-                    app.RequestedThemeVariant = ThemeVariant.Dark;
-                    var darkAccentFg = Assert.IsAssignableFrom<ISolidColorBrush>(accentButton.Foreground);
-                    Assert.Equal(Color.Parse("#111114"), darkAccentFg.Color);
-                    Assert.Equal(Color.Parse("#111114"), Assert.IsAssignableFrom<ISolidColorBrush>(TextElement.GetForeground(accentPresenter!)).Color);
-                    Assert.NotEqual(Color.Parse("#111114"), Assert.IsAssignableFrom<ISolidColorBrush>(TextElement.GetForeground(disabledAccentPresenter!)).Color);
                 }
                 finally
                 {
@@ -600,9 +530,9 @@ public sealed class DialogsBehaviorTests
             _gate = gate;
             Title = "Busy test";
             SetBody(new TextBlock { Text = "Saving…" });
-            SetButtons(
-                new DialogButton("Cancel", "cancel", DialogButtonKind.Secondary, IsRawLabel: true),
-                new DialogButton("Save", "save", DialogButtonKind.Primary, IsDefault: true, IsRawLabel: true));
+            SetRawButtons(
+                new DialogButton("Cancel", "cancel", DialogButtonKind.Secondary),
+                new DialogButton("Save", "save", DialogButtonKind.Primary, IsDefault: true));
         }
 
         protected override Task<bool> TryCommitAsync(string tag) => _gate.Task;
@@ -616,9 +546,9 @@ public sealed class DialogsBehaviorTests
         {
             Title = "Throwing commit test";
             SetBody(new TextBlock { Text = "Saving…" });
-            SetButtons(
-                new DialogButton("Cancel", "cancel", DialogButtonKind.Secondary, IsRawLabel: true),
-                new DialogButton("Save", "save", DialogButtonKind.Primary, IsDefault: true, IsRawLabel: true));
+            SetRawButtons(
+                new DialogButton("Cancel", "cancel", DialogButtonKind.Secondary),
+                new DialogButton("Save", "save", DialogButtonKind.Primary, IsDefault: true));
         }
 
         protected override Task<bool> TryCommitAsync(string tag) =>

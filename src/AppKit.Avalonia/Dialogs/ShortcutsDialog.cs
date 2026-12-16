@@ -12,15 +12,13 @@ namespace AppKit.Avalonia.Dialogs;
 /// <summary>One keyboard shortcut row displayed inside <see cref="ShortcutsDialog"/>.</summary>
 public sealed record ShortcutEntry(
     string Shortcut,
-    string Description,
-    bool ShowAsKeycap = true,
-    bool IsDescriptionRaw = false);
+    string DescriptionKey,
+    bool ShowAsKeycap = true);
 
 /// <summary>Logical group of keyboard shortcuts displayed under a section heading.</summary>
 public sealed record ShortcutSection(
-    string Heading,
-    IReadOnlyList<ShortcutEntry> Entries,
-    bool IsHeadingRaw = false);
+    string HeadingKey,
+    IReadOnlyList<ShortcutEntry> Entries);
 
 /// <summary>Platform command-modifier resolution helpers for shortcut labels and chord matching.</summary>
 public static class ShortcutModifiers
@@ -43,43 +41,33 @@ public class ShortcutsDialog : DialogBase
     internal const double HeadingRowWeight = 1.25;
 
     public ShortcutsDialog(
-        string title,
+        string titleKey,
         IReadOnlyList<ShortcutSection> sections,
         bool twoColumns = false,
-        bool isRawTitle = true,
-        string closeLabel = "Close",
-        bool isRawCloseLabel = true,
+        string closeLabelKey = "common.close",
         double? width = null)
     {
         ArgumentNullException.ThrowIfNull(sections);
 
         DesignedWidth = width ?? (twoColumns ? 780.0 : 540.0);
-        if (isRawTitle)
-        {
-            Title = title;
-        }
-        else
-        {
-            Localized.SetTitle(this, title);
-        }
+        Localized.SetTitle(this, titleKey);
 
         SetBody(twoColumns && sections.Count > 1
             ? BuildTwoColumnLayout(sections)
             : BuildSingleColumnLayout(sections));
 
         SetButtons(new DialogButton(
-            closeLabel,
+            closeLabelKey,
             CloseTag,
             DialogButtonKind.Primary,
-            IsDefault: true,
-            IsRawLabel: isRawCloseLabel));
+            IsDefault: true));
     }
 
     /// <summary>
     /// Splits <paramref name="sections"/> into two balanced columns preserving section order,
     /// weighting each section as <c>Entries.Count + HeadingRowWeight</c>.
     /// </summary>
-    public static (IReadOnlyList<ShortcutSection> Left, IReadOnlyList<ShortcutSection> Right) BalancedSplit(
+    internal static (IReadOnlyList<ShortcutSection> Left, IReadOnlyList<ShortcutSection> Right) BalancedSplit(
         IReadOnlyList<ShortcutSection> sections)
     {
         ArgumentNullException.ThrowIfNull(sections);
@@ -164,14 +152,7 @@ public class ShortcutsDialog : DialogBase
             FontWeight = FontWeight.SemiBold,
             FontSize = 14,
         };
-        if (section.IsHeadingRaw)
-        {
-            heading.Text = section.Heading;
-        }
-        else
-        {
-            Localized.SetText(heading, section.Heading);
-        }
+        Localized.SetText(heading, section.HeadingKey);
 
         container.Children.Add(heading);
 
@@ -203,14 +184,7 @@ public class ShortcutsDialog : DialogBase
                 TextWrapping = TextWrapping.Wrap,
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            if (entry.IsDescriptionRaw)
-            {
-                description.Text = entry.Description;
-            }
-            else
-            {
-                Localized.SetText(description, entry.Description);
-            }
+            Localized.SetText(description, entry.DescriptionKey);
 
             Grid.SetRow(description, i);
             Grid.SetColumn(description, 1);

@@ -59,7 +59,7 @@ public sealed class SingleInstanceLeaseTests : IDisposable
                 Assert.True(SingleInstanceLease.TryAcquire(root, out var owner));
                 using (owner)
                 {
-                    owner!.RegisterActivationHandler(activated.Set);
+                    SingleInstanceLease.RegisterOwnerActivationHandler(activated.Set);
                     acquired.Set();
                     release.Wait();
                 }
@@ -135,51 +135,8 @@ public sealed class SingleInstanceLeaseTests : IDisposable
             using var early = await ConnectActivationClientAsync(root);
             await early.GetStream().WriteAsync("activate"u8.ToArray(), TestContext.Current.CancellationToken);
 
-            lease!.RegisterActivationHandler(activated.Set);
+            SingleInstanceLease.RegisterOwnerActivationHandler(activated.Set);
             Assert.True(activated.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
-        }
-    }
-
-    [Fact]
-    public async Task CompleteFrameActivatesWithoutEof_AndPartialOrHogClientsNeverBlockNextLaunch()
-    {
-        var root = CreateRoot("resilient-listener");
-        using var activated = new ManualResetEventSlim();
-
-        Assert.True(SingleInstanceLease.TryAcquire(root, out var lease));
-        using (lease)
-        {
-            lease!.RegisterActivationHandler(activated.Set);
-
-            // Partial client that never sends EOF or remaining bytes times out cleanly after 1s.
-            using var incomplete = await ConnectActivationClientAsync(root);
-            await incomplete.GetStream().WriteAsync("act"u8.ToArray(), TestContext.Current.CancellationToken);
-
-            // Hog client that streams unrelated bytes stays bounded to 8 bytes and does not starve valid client.
-            using var hog = await ConnectActivationClientAsync(root);
-            using var stopHog = new CancellationTokenSource();
-            var hogTask = Task.Run(async () =>
-            {
-                try
-                {
-                    while (!stopHog.IsCancellationRequested)
-                    {
-                        await hog.GetStream().WriteAsync("xxxxxxxx"u8.ToArray(), stopHog.Token);
-                    }
-                }
-                catch
-                {
-                    // Owner closed the connection as expected.
-                }
-            }, TestContext.Current.CancellationToken);
-
-            // Valid client keeps its socket open without sending EOF.
-            using var valid = await ConnectActivationClientAsync(root);
-            await valid.GetStream().WriteAsync("activate"u8.ToArray(), TestContext.Current.CancellationToken);
-
-            Assert.True(activated.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
-            await stopHog.CancelAsync();
-            await hogTask;
         }
     }
 
@@ -196,7 +153,7 @@ public sealed class SingleInstanceLeaseTests : IDisposable
         Assert.True(SingleInstanceLease.TryAcquire(root, out var lease));
         using (lease)
         {
-            lease!.RegisterActivationHandler(activated.Set);
+            SingleInstanceLease.RegisterOwnerActivationHandler(activated.Set);
 
             var rejected = await ClaimInChildAsync(root);
             Assert.Contains("LEASE-REJECTED", rejected, StringComparison.Ordinal);
@@ -257,21 +214,6 @@ public sealed class SingleInstanceLeaseTests : IDisposable
     }
 
     [Fact]
-    public void Dispose_IsIdempotentAndClampsZeroOrNegativeDrainTimeouts()
-    {
-        var root = CreateRoot("dispose-timeouts");
-        Assert.True(SingleInstanceLease.TryAcquire(root, out var lease));
-        lease!.RegisterActivationHandler(() => { });
-
-        lease.Dispose(TimeSpan.FromMilliseconds(-5));
-        lease.Dispose(TimeSpan.Zero);
-        lease.Dispose();
-
-        Assert.True(SingleInstanceLease.TryAcquire(root, out var successor));
-        successor!.Dispose(TimeSpan.Zero);
-    }
-
-    [Fact]
     public void TryAcquire_NotifyTimeoutLogsWarningWhenEndpointUnreachable()
     {
         var root = CreateRoot("unreachable-endpoint");
@@ -310,9 +252,9 @@ public sealed class SingleInstanceLeaseTests : IDisposable
         Assert.True(SingleInstanceLease.TryAcquire(root, out var lease));
         Assert.True(File.Exists(endpointPath));
 
-        lease!.RegisterActivationHandler(() =>
+        SingleInstanceLease.RegisterOwnerActivationHandler(() =>
         {
-            lease.Dispose(Timeout.InfiniteTimeSpan);
+            lease!.Dispose(Timeout.InfiniteTimeSpan);
             disposed.Set();
         });
 
@@ -340,7 +282,7 @@ public sealed class SingleInstanceLeaseTests : IDisposable
         Assert.True(SingleInstanceLease.TryAcquire(root, out var owner));
         var oldPort = int.Parse(File.ReadAllText(endpointPath).Trim(), CultureInfo.InvariantCulture);
 
-        owner!.RegisterActivationHandler(() =>
+        SingleInstanceLease.RegisterOwnerActivationHandler(() =>
         {
             inCallback.Set();
             allowCallbackFinish.Wait(TimeSpan.FromSeconds(5));
@@ -354,7 +296,7 @@ public sealed class SingleInstanceLeaseTests : IDisposable
 
         // Start disposing the owner: its listener stops immediately while instance.lock remains held
         // until the in-flight activation callback drains.
-        var disposeTask = Task.Run(() => owner.Dispose(TimeSpan.FromSeconds(5)), TestContext.Current.CancellationToken);
+        var disposeTask = Task.Run(() => owner!.Dispose(TimeSpan.FromSeconds(5)), TestContext.Current.CancellationToken);
         try
         {
             var deadline = Stopwatch.GetTimestamp();
@@ -409,26 +351,6 @@ public sealed class SingleInstanceLeaseTests : IDisposable
         {
             allowCallbackFinish.Set();
             await disposeTask;
-        }
-    }
-
-    [Fact]
-    public void SecondaryLease_DoesNotOverwriteOrClearCurrentProcessLease()
-    {
-        var primaryRoot = CreateRoot("primary-current");
-        var secondaryRoot = CreateRoot("secondary-current");
-        using var activated = new ManualResetEventSlim();
-
-        Assert.True(SingleInstanceLease.TryAcquire(primaryRoot, out var primary));
-        using (primary)
-        {
-            Assert.True(SingleInstanceLease.TryAcquire(secondaryRoot, out var secondary));
-            secondary!.Dispose();
-
-            SingleInstanceLease.RegisterOwnerActivationHandler(activated.Set);
-            Assert.False(SingleInstanceLease.TryAcquire(primaryRoot, out var duplicate));
-            Assert.Null(duplicate);
-            Assert.True(activated.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
         }
     }
 

@@ -6,7 +6,7 @@ namespace AppKit.Core.Storage;
 
 /// <summary>
 /// UTC timestamp formatting, strict ISO-8601 parsing (rejecting offset-less values),
-/// filename-safe UTC stamps, and IANA time-zone helpers.
+/// and filename-safe UTC stamps.
 /// </summary>
 public static class UtcTimestamps
 {
@@ -61,99 +61,6 @@ public static class UtcTimestamps
             CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
             out value);
-    }
-
-    /// <summary>
-    /// Resolves a saved IANA or Windows time-zone identifier, returning <see cref="TimeZoneInfo.Local"/>
-    /// (falling back to <see cref="TimeZoneInfo.Utc"/>) when <paramref name="zoneId"/> is null, empty, or unknown.
-    /// </summary>
-    public static TimeZoneInfo ResolveTimeZone(string? zoneId)
-    {
-        if (TryResolveTimeZone(zoneId, out var resolved))
-        {
-            return resolved;
-        }
-
-        try
-        {
-            return TimeZoneInfo.Local;
-        }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            return TimeZoneInfo.Utc;
-        }
-    }
-
-    /// <summary>Attempts to resolve a non-empty IANA or Windows time-zone identifier.</summary>
-    public static bool TryResolveTimeZone(string? zoneId, out TimeZoneInfo zone)
-    {
-        if (string.IsNullOrWhiteSpace(zoneId))
-        {
-            zone = TimeZoneInfo.Utc;
-            return false;
-        }
-
-        try
-        {
-            zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId.Trim());
-            return true;
-        }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            zone = TimeZoneInfo.Utc;
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// Returns the computer's canonical IANA time-zone identifier, reading the <c>/etc/localtime</c>
-    /// symlink on POSIX to avoid legacy aliases such as <c>"Japan"</c> and converting Windows IDs via ICU.
-    /// </summary>
-    public static string ComputerTimeZoneId()
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            var fromLink = ZoneIdFromLocaltimeLink();
-            if (fromLink is not null)
-            {
-                return fromLink;
-            }
-        }
-
-        var localId = TimeZoneInfo.Local.Id;
-        if (TimeZoneInfo.TryConvertWindowsIdToIanaId(localId, out var iana))
-        {
-            return iana;
-        }
-
-        return localId;
-    }
-
-    private static string? ZoneIdFromLocaltimeLink()
-    {
-        try
-        {
-            var info = new FileInfo("/etc/localtime");
-            var target = info.LinkTarget;
-            if (string.IsNullOrWhiteSpace(target))
-            {
-                return null;
-            }
-
-            const string marker = "zoneinfo/";
-            var index = target.LastIndexOf(marker, StringComparison.Ordinal);
-            if (index < 0)
-            {
-                return null;
-            }
-
-            var candidate = target[(index + marker.Length)..].TrimStart('/');
-            return TryResolveTimeZone(candidate, out _) ? candidate : null;
-        }
-        catch
-        {
-            return null;
-        }
     }
 }
 

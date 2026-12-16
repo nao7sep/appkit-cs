@@ -15,7 +15,7 @@ public static partial class StorageRoot
         UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
     /// <summary>Returns the user's home directory without ever falling back to the current working directory.</summary>
-    public static string HomeDirectory()
+    internal static string HomeDirectory()
     {
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (!string.IsNullOrWhiteSpace(profile))
@@ -89,7 +89,7 @@ public static partial class StorageRoot
     }
 
     /// <summary>Expands <c>${VAR}</c>, <c>$VAR</c>, and <c>%VAR%</c> references; unset variables expand to empty.</summary>
-    public static string ExpandEnvReferences(string value, Func<string, string?>? getEnvVar = null)
+    internal static string ExpandEnvReferences(string value, Func<string, string?>? getEnvVar = null)
     {
         ArgumentNullException.ThrowIfNull(value);
         var lookup = getEnvVar ?? Environment.GetEnvironmentVariable;
@@ -104,10 +104,10 @@ public static partial class StorageRoot
 
     /// <summary>
     /// Idempotently creates <paramref name="root"/> (owner-only <c>0700</c> on POSIX) and tightens
-    /// any existing broader POSIX directory permissions, warning via <paramref name="log"/> or
-    /// <paramref name="onWarning"/> if the filesystem refuses or ignores the permission change.
+    /// any existing broader POSIX directory permissions, warning via <paramref name="log"/> if the
+    /// filesystem refuses or ignores the permission change.
     /// </summary>
-    public static void EnsureCreated(string root, IAppLogger? log = null, Action<string>? onWarning = null)
+    public static void EnsureCreated(string root, IAppLogger? log = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
 
@@ -122,7 +122,7 @@ public static partial class StorageRoot
             Directory.CreateDirectory(root, OwnerOnly);
         }
 
-        TightenToOwnerOnly(root, TryGetHomeDirectory(), log, onWarning);
+        TightenToOwnerOnly(root, TryGetHomeDirectory(), log);
     }
 
     internal static bool IsUnsafeToTighten(string root, string? home)
@@ -173,7 +173,7 @@ public static partial class StorageRoot
         }
     }
 
-    private static void TightenToOwnerOnly(string root, string? home, IAppLogger? log, Action<string>? onWarning)
+    private static void TightenToOwnerOnly(string root, string? home, IAppLogger? log)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -185,10 +185,6 @@ public static partial class StorageRoot
             if (log is not null)
             {
                 log.Warn(eventName, message, new { path = root }, error);
-            }
-            else if (onWarning is not null)
-            {
-                onWarning(message);
             }
             else
             {

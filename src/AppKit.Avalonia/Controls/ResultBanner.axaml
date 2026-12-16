@@ -4,7 +4,7 @@
              IsVisible="False">
   <Border x:Name="BannerBorder"
           Classes="appkit-result-banner error">
-    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
       <ScrollViewer Grid.Column="0"
                     MaxHeight="96"
                     HorizontalScrollBarVisibility="Disabled"
@@ -13,13 +13,8 @@
                    TextWrapping="Wrap"
                    VerticalAlignment="Center" />
       </ScrollViewer>
-      <TextBlock x:Name="CountLabel"
-                 Grid.Column="1"
-                 IsVisible="False"
-                 Foreground="{DynamicResource AppKitSecondaryTextBrush}"
-                 VerticalAlignment="Center" />
       <Button x:Name="CloseButton"
-              Grid.Column="2"
+              Grid.Column="1"
               Classes="resultClose"
               Click="OnCloseClicked">
         <Path Width="10"

@@ -164,7 +164,7 @@ public sealed class SessionLoggerTests : IDisposable
 
         var defaultOut = new StringWriter();
         hold.FlushTo(defaultOut);
-        Assert.Equal(0, hold.Count);
+        Assert.Empty(hold.TakeAll());
 
         var defaultLines = defaultOut.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(2, defaultLines.Length);
@@ -177,7 +177,7 @@ public sealed class SessionLoggerTests : IDisposable
 
         var debugOut = new StringWriter();
         hold.FlushTo(debugOut, includeDebug: true);
-        Assert.Equal(0, hold.Count);
+        Assert.Empty(hold.TakeAll());
 
         var debugLines = debugOut.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(2, debugLines.Length);

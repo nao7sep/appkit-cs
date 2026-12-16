@@ -30,7 +30,7 @@ public sealed class Catalogue
     public bool TryGet(string key, out Entry entry) => Entries.TryGetValue(key, out entry);
 
     /// <summary>Creates an empty catalogue (useful when no embedded locale resources are configured).</summary>
-    public static Catalogue Empty(string tag) =>
+    internal static Catalogue Empty(string tag) =>
         new(tag, new Dictionary<string, Entry>(StringComparer.Ordinal));
 
     /// <summary>Configures the default embedded-resource source for <see cref="For"/> and <see cref="Localizer"/>.</summary>
@@ -43,7 +43,7 @@ public sealed class Catalogue
     }
 
     /// <summary>Configures a custom catalogue loader (e.g. in-memory catalogues in unit tests).</summary>
-    public static void Configure(Func<string, Catalogue> loader)
+    internal static void Configure(Func<string, Catalogue> loader)
     {
         ArgumentNullException.ThrowIfNull(loader);
         lock (s_gate)
@@ -80,17 +80,8 @@ public sealed class Catalogue
         }
     }
 
-    /// <summary>Loads all 10 supported language catalogues from the configured source.</summary>
-    public static IEnumerable<Catalogue> All()
-    {
-        foreach (var tag in Languages.Tags)
-        {
-            yield return For(tag);
-        }
-    }
-
     /// <summary>Loads a single catalogue from an assembly's embedded JSON resource.</summary>
-    public static Catalogue Load(Assembly assembly, string resourcePrefix, string tag)
+    internal static Catalogue Load(Assembly assembly, string resourcePrefix, string tag)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentException.ThrowIfNullOrWhiteSpace(resourcePrefix);
@@ -105,7 +96,7 @@ public sealed class Catalogue
     }
 
     /// <summary>Parses a flat JSON locale file (string values or plural-category string maps).</summary>
-    public static Catalogue Parse(string tag, string json)
+    internal static Catalogue Parse(string tag, string json)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);
         ArgumentNullException.ThrowIfNull(json);

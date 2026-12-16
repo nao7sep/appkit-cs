@@ -19,13 +19,6 @@ public static class ErrorDiagnostic
         return Build(error, 0);
     }
 
-    /// <summary>Returns a masked, human-readable one-line summary for user-facing failure details.</summary>
-    public static string SafeMessage(Exception error)
-    {
-        ArgumentNullException.ThrowIfNull(error);
-        return CredentialMask.Apply(error.Message);
-    }
-
     private static JsonObject Build(Exception error, int depth)
     {
         var obj = new JsonObject

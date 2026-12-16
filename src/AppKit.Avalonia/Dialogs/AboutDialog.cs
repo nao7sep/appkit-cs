@@ -15,34 +15,20 @@ using Avalonia.Threading;
 
 namespace AppKit.Avalonia.Dialogs;
 
-/// <summary>Metadata and optional localized label/link overrides for <see cref="AboutDialog"/>.</summary>
+/// <summary>Metadata and localization keys for <see cref="AboutDialog"/>.</summary>
 public sealed record AboutInfo
 {
     public required string AppName { get; init; }
     public required string Version { get; init; }
-    public string? Description { get; init; }
+    public string TitleKey { get; init; } = "about.title";
     public string? DescriptionKey { get; init; }
-
-    public string? Title { get; init; }
-    public string? TitleKey { get; init; }
 
     public string? GitHubUrl { get; init; }
     public string? XUrl { get; init; }
     public string? Email { get; init; }
 
-    public string GitHubLabel { get; init; } = "GitHub";
-    public string? GitHubLabelKey { get; init; }
-    public string XLabel { get; init; } = "X";
-    public string? XLabelKey { get; init; }
-
-    public string EmailCopiedLabel { get; init; } = "Copied";
-    public string? EmailCopiedLabelKey { get; init; }
-
-    public string CloseLabel { get; init; } = "Close";
-    public string? CloseLabelKey { get; init; }
-
-    public string? Copyright { get; init; }
-    public string? License { get; init; }
+    public string EmailCopiedLabelKey { get; init; } = "about.copied";
+    public string CloseLabelKey { get; init; } = "common.close";
     public string? LicenseKey { get; init; }
 
     public double Width { get; init; } = 420.0;
@@ -66,7 +52,7 @@ public sealed record AboutInfo
 /// Standardized localized About dialog displaying product name, version, description,
 /// Row 1 external-link buttons (GitHub and X) using Avalonia's built-in <c>TopLevel.Launcher</c>,
 /// Row 2 public email copy button with a trailing copy icon and brief inline <c>Copied</c> status beside it,
-/// an inline <see cref="ResultBanner"/> for launch/copy failures, and copyright/MIT notice.
+/// an inline <see cref="ResultBanner"/> for launch/copy failures, and MIT licence notice.
 /// </summary>
 public class AboutDialog : DialogBase
 {
@@ -97,15 +83,7 @@ public class AboutDialog : DialogBase
     {
         _info = info ?? throw new ArgumentNullException(nameof(info));
         DesignedWidth = info.Width;
-
-        if (!string.IsNullOrWhiteSpace(info.TitleKey))
-        {
-            Localized.SetTitle(this, info.TitleKey);
-        }
-        else
-        {
-            Title = info.Title ?? $"About {info.AppName}";
-        }
+        Localized.SetTitle(this, info.TitleKey);
 
         _errorBanner = new ResultBanner
         {
@@ -130,18 +108,10 @@ public class AboutDialog : DialogBase
         root.Children.Add(header);
 
         // Introduction line
-        if (!string.IsNullOrWhiteSpace(info.DescriptionKey) || !string.IsNullOrWhiteSpace(info.Description))
+        if (!string.IsNullOrWhiteSpace(info.DescriptionKey))
         {
             var description = new TextBlock { TextWrapping = TextWrapping.Wrap };
-            if (!string.IsNullOrWhiteSpace(info.DescriptionKey))
-            {
-                Localized.SetText(description, info.DescriptionKey);
-            }
-            else
-            {
-                description.Text = info.Description;
-            }
-
+            Localized.SetText(description, info.DescriptionKey);
             root.Children.Add(description);
         }
 
@@ -161,12 +131,12 @@ public class AboutDialog : DialogBase
 
         if (!string.IsNullOrWhiteSpace(info.GitHubUrl))
         {
-            links.Children.Add(CreateLinkButton("GitHubLinkButton", info.GitHubLabel, info.GitHubLabelKey, info.GitHubUrl));
+            links.Children.Add(CreateLinkButton("GitHubLinkButton", "GitHub", info.GitHubUrl));
         }
 
         if (!string.IsNullOrWhiteSpace(info.XUrl))
         {
-            links.Children.Add(CreateLinkButton("XLinkButton", info.XLabel, info.XLabelKey, info.XUrl));
+            links.Children.Add(CreateLinkButton("XLinkButton", "X", info.XUrl));
         }
 
         if (links.Children.Count > 0)
@@ -187,14 +157,7 @@ public class AboutDialog : DialogBase
                 VerticalAlignment = VerticalAlignment.Center,
                 IsVisible = false,
             }.Themed(TextBlock.ForegroundProperty, "AppKitSecondaryTextBrush");
-            if (!string.IsNullOrWhiteSpace(info.EmailCopiedLabelKey))
-            {
-                Localized.SetText(_emailCopiedStatus, info.EmailCopiedLabelKey);
-            }
-            else
-            {
-                _emailCopiedStatus.Text = info.EmailCopiedLabel;
-            }
+            Localized.SetText(_emailCopiedStatus, info.EmailCopiedLabelKey);
 
             var emailRow = new StackPanel
             {
@@ -214,48 +177,21 @@ public class AboutDialog : DialogBase
 
         root.Children.Add(_errorBanner);
 
-        // Copyright & license notice
-        var legal = new StackPanel { Spacing = 2, Margin = new Thickness(0, 4, 0, 0) };
-        if (!string.IsNullOrWhiteSpace(info.Copyright))
-        {
-            legal.Children.Add(new TextBlock
-            {
-                Text = info.Copyright,
-                FontSize = 12,
-                TextWrapping = TextWrapping.Wrap,
-            }.Themed(TextBlock.ForegroundProperty, "AppKitSecondaryTextBrush"));
-        }
-
-        if (!string.IsNullOrWhiteSpace(info.LicenseKey) || !string.IsNullOrWhiteSpace(info.License))
+        // License notice
+        if (!string.IsNullOrWhiteSpace(info.LicenseKey))
         {
             var licenseText = new TextBlock
             {
                 FontSize = 12,
                 TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 4, 0, 0),
             }.Themed(TextBlock.ForegroundProperty, "AppKitSecondaryTextBrush");
-            if (!string.IsNullOrWhiteSpace(info.LicenseKey))
-            {
-                Localized.SetText(licenseText, info.LicenseKey);
-            }
-            else
-            {
-                licenseText.Text = info.License;
-            }
-
-            legal.Children.Add(licenseText);
-        }
-
-        if (legal.Children.Count > 0)
-        {
-            root.Children.Add(legal);
+            Localized.SetText(licenseText, info.LicenseKey);
+            root.Children.Add(licenseText);
         }
 
         SetBody(root);
-
-        var closeButton = !string.IsNullOrWhiteSpace(info.CloseLabelKey)
-            ? new DialogButton(info.CloseLabelKey, CloseTag, DialogButtonKind.Primary, IsDefault: true)
-            : new DialogButton(info.CloseLabel, CloseTag, DialogButtonKind.Primary, IsDefault: true, IsRawLabel: true);
-        SetButtons(closeButton);
+        SetButtons(new DialogButton(info.CloseLabelKey, CloseTag, DialogButtonKind.Primary, IsDefault: true));
     }
 
     /// <summary>Opens <paramref name="url"/> via Avalonia's built-in launcher and surfaces any failure inline in <see cref="ErrorBanner"/>.</summary>
@@ -279,7 +215,7 @@ public class AboutDialog : DialogBase
             _info.Logger?.Warn("about.link_open_failed", "Failed to open About link.", new { url }, ex);
             var message = _info.FormatLaunchError is not null
                 ? _info.FormatLaunchError(url, ex)
-                : $"Could not open {url}: {ErrorDiagnostic.SafeMessage(ex)}";
+                : CredentialMask.Apply(ex.Message);
             _errorBanner.Show(message, ResultBannerSeverity.Error);
         }
     }
@@ -321,7 +257,7 @@ public class AboutDialog : DialogBase
             _info.Logger?.Warn("about.email_copy_failed", "Failed to copy About email.", error: ex);
             var message = _info.FormatCopyError is not null
                 ? _info.FormatCopyError(email, ex)
-                : $"Could not copy {email}: {ErrorDiagnostic.SafeMessage(ex)}";
+                : CredentialMask.Apply(ex.Message);
             _errorBanner.Show(message, ResultBannerSeverity.Error);
         }
     }
@@ -413,18 +349,8 @@ public class AboutDialog : DialogBase
         return (button, icon);
     }
 
-    private Button CreateLinkButton(string name, string rawLabel, string? labelKey, string url)
+    private Button CreateLinkButton(string name, string text, string url)
     {
-        var labelRun = new Run();
-        if (!string.IsNullOrWhiteSpace(labelKey))
-        {
-            Localized.SetText(labelRun, labelKey);
-        }
-        else
-        {
-            labelRun.Text = rawLabel;
-        }
-
         var icon = new global::Avalonia.Controls.Shapes.Path
         {
             Width = 11,
@@ -442,7 +368,7 @@ public class AboutDialog : DialogBase
             VerticalAlignment = VerticalAlignment.Center,
             Inlines =
             [
-                labelRun,
+                new Run(text),
                 new InlineUIContainer(icon)
                 {
                     BaselineAlignment = BaselineAlignment.Baseline,

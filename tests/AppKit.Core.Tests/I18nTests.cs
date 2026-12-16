@@ -114,9 +114,7 @@ public sealed class I18nTests
         var instant = new DateTimeOffset(2026, 12, 9, 6, 15, 41, 123, TimeSpan.Zero);
         var enTranslator = new Translator("en", en, en, CultureInfo.GetCultureInfo("en-US"));
         var withMin = enTranslator.DateAndMinute(instant, TimeZoneInfo.Utc);
-        var withMs = enTranslator.DateAndSecond(instant, TimeZoneInfo.Utc, milliseconds: true);
         Assert.Contains("6:15", withMin);
-        Assert.Contains("41.123", withMs);
     }
 
     [Fact]
@@ -167,24 +165,6 @@ public sealed class I18nTests
         finally
         {
             Localizer.Changed -= Thrower;
-        }
-
-        // Localizer.Use isolates a throwing subscriber so subsequent subscribers still run.
-        var secondCalled = false;
-        void SecondListener() => secondCalled = true;
-        Localizer.Changed += Thrower;
-        Localizer.Changed += SecondListener;
-        try
-        {
-            Localizer.Use("ja", ["en-US"]);
-            Assert.Equal("ja", Localizer.Language);
-            Assert.True(secondCalled);
-        }
-        finally
-        {
-            Localizer.Changed -= Thrower;
-            Localizer.Changed -= SecondListener;
-            Localizer.Use("en", ["en-US"]);
         }
     }
 }

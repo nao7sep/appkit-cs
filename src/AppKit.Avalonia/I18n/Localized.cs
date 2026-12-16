@@ -36,9 +36,6 @@ public static class Localized
     public static readonly AttachedProperty<string?> AutomationNameProperty =
         AvaloniaProperty.RegisterAttached<AvaloniaObject, string?>("AutomationName", typeof(Localized));
 
-    public static readonly AttachedProperty<string?> AutomationHelpTextProperty =
-        AvaloniaProperty.RegisterAttached<AvaloniaObject, string?>("AutomationHelpText", typeof(Localized));
-
     private readonly record struct TargetBinding(
         AttachedProperty<string?> KeyProperty,
         AvaloniaProperty? DirectTarget,
@@ -53,7 +50,6 @@ public static class Localized
         new(PlaceholderTextProperty, null, "PlaceholderText"),
         new(ToolTipProperty, ToolTip.TipProperty, null),
         new(AutomationNameProperty, AutomationProperties.NameProperty, null),
-        new(AutomationHelpTextProperty, AutomationProperties.HelpTextProperty, null),
     ];
 
     private static readonly ConditionalWeakTable<AvaloniaObject, object> s_holders = new();
@@ -89,9 +85,6 @@ public static class Localized
 
     public static string? GetAutomationName(AvaloniaObject element) => element.GetValue(AutomationNameProperty);
     public static void SetAutomationName(AvaloniaObject element, string? value) => element.SetValue(AutomationNameProperty, value);
-
-    public static string? GetAutomationHelpText(AvaloniaObject element) => element.GetValue(AutomationHelpTextProperty);
-    public static void SetAutomationHelpText(AvaloniaObject element, string? value) => element.SetValue(AutomationHelpTextProperty, value);
 
     private static void Apply(AvaloniaObject target)
     {

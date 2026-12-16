@@ -16,22 +16,14 @@ public static class TextCleanup
     /// <summary>
     /// Cleans a scalar single-line value: flattens any whitespace run containing a line
     /// break to one ASCII space and trims both ends.
-    /// When <paramref name="minify"/> is true, every whitespace run becomes one ASCII space
-    /// (winning over <paramref name="keepLineBreaks"/>).
-    /// When <paramref name="keepLineBreaks"/> is true (and <paramref name="minify"/> is false),
-    /// only leading and trailing whitespace is trimmed.
+    /// When <paramref name="minify"/> is true, every whitespace run becomes one ASCII space.
     /// </summary>
-    public static string SingleLine(string text, bool minify = false, bool keepLineBreaks = false)
+    public static string SingleLine(string text, bool minify = false)
     {
         ArgumentNullException.ThrowIfNull(text);
         if (text.Length == 0)
         {
             return string.Empty;
-        }
-
-        if (keepLineBreaks && !minify)
-        {
-            return text.Trim();
         }
 
         // Trim edges first only conceptually — scanning interior runs after trimming is equivalent
@@ -100,15 +92,11 @@ public static class TextCleanup
     }
 
     /// <summary>
-    /// Cleans a multiline body: normalizes CR LF, lone CR, and LF to LF; optionally trims
-    /// trailing whitespace per line; optionally drops leading and trailing whitespace-only
-    /// lines while preserving first-line indentation; optionally collapses runs of blank lines.
+    /// Cleans a multiline body: normalizes CR LF, lone CR, and LF to LF, trims trailing
+    /// whitespace per line, and drops leading and trailing whitespace-only lines while
+    /// preserving first-line indentation.
     /// </summary>
-    public static string Multiline(
-        string text,
-        bool trimLineEnds = true,
-        bool dropEdgeBlankLines = true,
-        bool collapseBlankRuns = false)
+    public static string Multiline(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         if (text.Length == 0)
@@ -120,59 +108,37 @@ public static class TextCleanup
         var first = 0;
         var last = lines.Count - 1;
 
-        if (dropEdgeBlankLines)
+        while (first <= last && IsBlank(lines[first]))
         {
-            while (first <= last && IsBlank(lines[first]))
-            {
-                first++;
-            }
+            first++;
+        }
 
-            while (last >= first && IsBlank(lines[last]))
-            {
-                last--;
-            }
+        while (last >= first && IsBlank(lines[last]))
+        {
+            last--;
+        }
 
-            if (first > last)
-            {
-                return string.Empty;
-            }
+        if (first > last)
+        {
+            return string.Empty;
         }
 
         var builder = new StringBuilder(text.Length);
-        var previousBlank = false;
-        var wroteAny = false;
-
         for (var i = first; i <= last; i++)
         {
-            var line = lines[i];
-            var blank = IsBlank(line);
-            if (collapseBlankRuns && blank && previousBlank)
-            {
-                continue;
-            }
-
-            if (wroteAny)
+            if (i > first)
             {
                 builder.Append('\n');
             }
 
-            if (trimLineEnds)
+            var line = lines[i];
+            var trimmedEnd = line.Length;
+            while (trimmedEnd > 0 && char.IsWhiteSpace(line[trimmedEnd - 1]))
             {
-                var trimmedEnd = line.Length;
-                while (trimmedEnd > 0 && char.IsWhiteSpace(line[trimmedEnd - 1]))
-                {
-                    trimmedEnd--;
-                }
-
-                builder.Append(line, 0, trimmedEnd);
-            }
-            else
-            {
-                builder.Append(line);
+                trimmedEnd--;
             }
 
-            previousBlank = blank;
-            wroteAny = true;
+            builder.Append(line, 0, trimmedEnd);
         }
 
         return builder.ToString();

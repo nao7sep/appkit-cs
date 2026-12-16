@@ -123,13 +123,11 @@ public sealed class WindowMetricsAndThemeTests
     }
 
     [Fact]
-    public void AppTheme_MapsAndParsesThemePreferences()
+    public void AppTheme_MapsThemePreferences()
     {
         Assert.Equal(ThemeVariant.Light, AppTheme.VariantFor(ThemePreference.Light));
         Assert.Equal(ThemeVariant.Dark, AppTheme.VariantFor(ThemePreference.Dark));
         Assert.Equal(ThemeVariant.Default, AppTheme.VariantFor(ThemePreference.System));
-        Assert.Equal(ThemePreference.Dark, AppTheme.Parse("DARK"));
-        Assert.Equal(ThemePreference.System, AppTheme.Parse("other"));
     }
 
     [AvaloniaFact]

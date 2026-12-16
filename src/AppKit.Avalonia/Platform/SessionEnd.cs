@@ -16,10 +16,6 @@ public static class SessionEnd
     public static bool Is(WindowClosingEventArgs e) =>
         Is(e.CloseReason, e.IsProgrammatic, OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(), MacQuitIsSessionEnd);
 
-    /// <summary>Returns true when <paramref name="reason"/> represents an OS session shutdown/logoff/restart.</summary>
-    public static bool Is(WindowCloseReason reason, bool isProgrammatic = false) =>
-        Is(reason, isProgrammatic, OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(), MacQuitIsSessionEnd);
-
     internal static bool Is(
         WindowCloseReason reason,
         bool isProgrammatic,

@@ -115,10 +115,6 @@ public static partial class FileHeader
         }
     }
 
-    /// <summary>Creates a new <see cref="JsonObject"/> with <c>"format"</c> as its first property.</summary>
-    public static JsonObject JsonRoot(FileFormat format) =>
-        new() { [FormatKey] = FormatString(format) };
-
     /// <summary>Inserts or moves <c>"format"</c> to position 0 of an existing <see cref="JsonObject"/>.</summary>
     public static void WriteJson(JsonObject document, FileFormat format)
     {

@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -27,9 +25,6 @@ public sealed record SessionLoggerOptions
     /// <summary>Whether <see cref="LogLevel.Debug"/> entries are emitted (defaults to <c>false</c>).</summary>
     public bool DebugEnabled { get; init; }
 
-    /// <summary>Optional error stream for best-effort failure reporting (defaults to <see cref="Console.Error"/>).</summary>
-    public TextWriter? ErrorOutput { get; init; }
-
     /// <summary>Optional clock for deterministic timestamps in tests.</summary>
     public TimeProvider? TimeProvider { get; init; }
 
@@ -45,7 +40,7 @@ public sealed record SessionLoggerOptions
 }
 
 /// <summary>
-/// Append-only UTF-8 JSON Lines session logger running on a single dedicated background thread.
+/// Thread-safe append-only UTF-8 JSON Lines session logger.
 /// Lazily claims <c>&lt;yyyyMMdd-HHmmss-utc&gt;.jsonl</c> via <see cref="FileMode.CreateNew"/> with
 /// sequential collision suffixes (<c>-2</c>, <c>-3</c>, ...) and POSIX <c>0600</c> mode, masks credentials on every event, and
 /// supports pre-open startup buffering plus raw JSONL import (for elevated child processes).
@@ -68,14 +63,12 @@ public sealed class SessionLogger : IAppLogger, IDisposable
         Converters = { new JsonStringEnumConverter() },
     };
 
+    private readonly Lock _gate = new();
     private readonly ILogSink _primarySink;
     private readonly ILogSink? _fallbackSink;
     private readonly bool _ownsPrimarySink;
     private readonly bool _debugEnabled;
-    private readonly TextWriter _errorOutput;
     private readonly TimeProvider _time;
-    private readonly BlockingCollection<Action> _queue = new();
-    private readonly Thread _worker;
     private readonly SessionFileSink? _fileSink;
     private volatile bool _closed;
 
@@ -88,7 +81,6 @@ public sealed class SessionLogger : IAppLogger, IDisposable
         }
 
         _debugEnabled = options.DebugEnabled;
-        _errorOutput = options.ErrorOutput ?? Console.Error;
         _time = options.TimeProvider ?? TimeProvider.System;
         _fallbackSink = options.FallbackSink;
 
@@ -103,13 +95,6 @@ public sealed class SessionLogger : IAppLogger, IDisposable
             _primarySink = _fileSink;
             _ownsPrimarySink = true;
         }
-
-        _worker = new Thread(RunWorker)
-        {
-            IsBackground = true,
-            Name = "AppKit.SessionLogger",
-        };
-        _worker.Start();
     }
 
     /// <summary>Opens a file-backed session logger writing lazily to <paramref name="logsDirectory"/>.</summary>
@@ -143,7 +128,7 @@ public sealed class SessionLogger : IAppLogger, IDisposable
     public void Error(string eventName, string message, object? data = null, Exception? error = null) =>
         Log(LogLevel.Error, eventName, message, data, error);
 
-    /// <summary>Enqueues an entry with an explicit timestamp (used when draining startup-held entries).</summary>
+    /// <summary>Writes an entry with an explicit timestamp (used when draining startup-held entries).</summary>
     public void Log(
         LogLevel level,
         string eventName,
@@ -159,11 +144,11 @@ public sealed class SessionLogger : IAppLogger, IDisposable
 
         var instant = timestamp ?? _time.GetUtcNow();
         var line = FormatLine(instant, level, eventName, message, data, error);
-        EnqueueLine(line);
+        WriteSynchronized(line);
     }
 
     /// <summary>
-    /// Enqueues pre-serialized single-line JSONL entries (e.g. imported from an elevated child process),
+    /// Writes pre-serialized single-line JSONL entries (e.g. imported from an elevated child process),
     /// ensuring credential redaction is applied to each line before writing.
     /// </summary>
     public void ImportRawLines(IEnumerable<string> jsonLines)
@@ -183,7 +168,7 @@ public sealed class SessionLogger : IAppLogger, IDisposable
 
             var cleaned = raw.Replace("\r", string.Empty, StringComparison.Ordinal)
                 .Replace("\n", string.Empty, StringComparison.Ordinal);
-            EnqueueLine(CredentialMask.Apply(cleaned));
+            WriteSynchronized(CredentialMask.Apply(cleaned));
         }
     }
 
@@ -197,63 +182,38 @@ public sealed class SessionLogger : IAppLogger, IDisposable
         }
     }
 
-    /// <summary>
-    /// Waits up to <paramref name="timeout"/> for all previously enqueued entries to reach the sink.
-    /// Never deadlocks if called from the worker thread itself.
-    /// </summary>
+    /// <summary>Flushes the underlying sink best-effort.</summary>
     public void Flush(TimeSpan timeout)
     {
-        if (_closed || Thread.CurrentThread == _worker)
+        lock (_gate)
         {
-            return;
-        }
-
-        var barrier = new ManualResetEventSlim(false);
-        try
-        {
-            _queue.Add(() =>
+            if (_closed)
             {
-                try
-                {
-                    _primarySink.Flush();
-                }
-                catch
-                {
-                    // Best-effort flush.
-                }
-                finally
-                {
-                    barrier.Set();
-                }
-            });
-        }
-        catch (InvalidOperationException)
-        {
-            barrier.Dispose();
-            return;
-        }
+                return;
+            }
 
-        if (barrier.Wait(timeout))
-        {
-            barrier.Dispose();
+            try
+            {
+                _primarySink.Flush();
+            }
+            catch
+            {
+                // Best-effort flush.
+            }
         }
-        // If timed out, leave barrier undisposed so the worker can still call Set() safely.
     }
 
-    /// <summary>Stops accepting new events and waits up to <paramref name="drainTimeout"/> for the worker to drain.</summary>
+    /// <summary>Stops accepting new events and flushes/disposes the owned sink.</summary>
     public void Close(TimeSpan drainTimeout)
     {
-        if (_closed)
+        lock (_gate)
         {
-            return;
-        }
+            if (_closed)
+            {
+                return;
+            }
 
-        _closed = true;
-        _queue.CompleteAdding();
-
-        var joined = Thread.CurrentThread == _worker || _worker.Join(drainTimeout);
-        if (joined)
-        {
+            _closed = true;
             try
             {
                 _primarySink.Flush();
@@ -266,12 +226,10 @@ public sealed class SessionLogger : IAppLogger, IDisposable
             {
                 // Best-effort shutdown.
             }
-
-            _queue.Dispose();
         }
     }
 
-    public void Dispose() => Close(TimeSpan.FromSeconds(2));
+    public void Dispose() => Close(TimeSpan.Zero);
 
     internal static string FormatLine(
         DateTimeOffset timestamp,
@@ -309,33 +267,26 @@ public sealed class SessionLogger : IAppLogger, IDisposable
         }
         catch (Exception ex)
         {
-            try
+            var fallback = new JsonObject
             {
-                var fallback = new JsonObject
+                ["time"] = UtcTimestamps.IsoMillis(timestamp),
+                ["level"] = "warn",
+                ["event"] = "log.serialize_failed",
+                ["message"] = "Log entry data could not be serialized",
+                ["data"] = new JsonObject
                 {
-                    ["time"] = UtcTimestamps.IsoMillis(timestamp),
-                    ["level"] = "warn",
-                    ["event"] = "log.serialize_failed",
-                    ["message"] = "Log entry data could not be serialized",
-                    ["data"] = new JsonObject
-                    {
-                        ["originalEvent"] = eventName,
-                        ["originalMessage"] = CredentialMask.Apply(message),
-                        ["serializationError"] = CredentialMask.Apply(ex.Message),
-                    },
-                };
+                    ["originalEvent"] = eventName,
+                    ["originalMessage"] = CredentialMask.Apply(message),
+                    ["serializationError"] = CredentialMask.Apply(ex.Message),
+                },
+            };
 
-                if (error is not null)
-                {
-                    fallback["error"] = ErrorDiagnostic.ToJsonObject(error);
-                }
-
-                return fallback.ToJsonString(s_lineOptions);
-            }
-            catch
+            if (error is not null)
             {
-                return $"{{\"time\":\"{UtcTimestamps.IsoMillis(timestamp)}\",\"level\":\"warn\",\"event\":\"log.serialize_failed\",\"message\":\"Log entry could not be serialized\"}}";
+                fallback["error"] = ErrorDiagnostic.ToJsonObject(error);
             }
+
+            return fallback.ToJsonString(s_lineOptions);
         }
     }
 
@@ -370,15 +321,16 @@ public sealed class SessionLogger : IAppLogger, IDisposable
         _ => "info",
     };
 
-    private void EnqueueLine(string line)
+    private void WriteSynchronized(string line)
     {
-        try
+        lock (_gate)
         {
-            _queue.Add(() => WriteLineBestEffort(line));
-        }
-        catch (InvalidOperationException)
-        {
-            // Queue completed or disposed during shutdown.
+            if (_closed)
+            {
+                return;
+            }
+
+            WriteLineBestEffort(line);
         }
     }
 
@@ -406,8 +358,8 @@ public sealed class SessionLogger : IAppLogger, IDisposable
 
             try
             {
-                _errorOutput.WriteLine($"AppKit.SessionLogger write failed: {CredentialMask.Apply(primaryError.Message)}");
-                _errorOutput.WriteLine(line);
+                Console.Error.WriteLine($"AppKit.SessionLogger write failed: {CredentialMask.Apply(primaryError.Message)}");
+                Console.Error.WriteLine(line);
             }
             catch
             {
@@ -416,25 +368,9 @@ public sealed class SessionLogger : IAppLogger, IDisposable
         }
     }
 
-    private void RunWorker()
-    {
-        try
-        {
-            foreach (var work in _queue.GetConsumingEnumerable())
-            {
-                work();
-            }
-        }
-        catch
-        {
-            // Never crash the process from the background log worker.
-        }
-    }
-
     private sealed class SessionFileSink(string logsDirectory, TimeProvider time) : ILogSink
     {
-        private const int MaxSequentialCollisionAttempts = 10_000;
-        private const string LowercaseAlphanumeric = "abcdefghijklmnopqrstuvwxyz0123456789";
+        private const int MaxSequentialCollisionAttempts = 64;
         private volatile string? _filePath;
 
         public string? FilePath => _filePath;
@@ -481,7 +417,7 @@ public sealed class SessionLogger : IAppLogger, IDisposable
 
                 try
                 {
-                    CreateOwnerOnlyFile(candidate, FileMode.CreateNew);
+                    CreateOwnerOnlyFile(candidate);
                     _filePath = candidate;
                     return candidate;
                 }
@@ -491,18 +427,14 @@ public sealed class SessionLogger : IAppLogger, IDisposable
                 }
             }
 
-            var fallbackSuffix = RandomNumberGenerator.GetString(LowercaseAlphanumeric, 8);
-            var fallback = Path.Combine(logsDirectory, $"{stamp}-{fallbackSuffix}.jsonl");
-            CreateOwnerOnlyFile(fallback, FileMode.OpenOrCreate);
-            _filePath = fallback;
-            return fallback;
+            throw new IOException($"Could not claim a unique session log filename in '{logsDirectory}' for '{stamp}'.");
         }
 
-        private static void CreateOwnerOnlyFile(string path, FileMode mode)
+        private static void CreateOwnerOnlyFile(string path)
         {
             var options = new FileStreamOptions
             {
-                Mode = mode,
+                Mode = FileMode.CreateNew,
                 Access = FileAccess.Write,
                 Share = FileShare.Read,
             };
@@ -534,17 +466,6 @@ public sealed class StartupLogHold(TimeProvider? timeProvider = null)
     private readonly Lock _gate = new();
     private readonly List<HeldEntry> _entries = [];
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
-
-    public int Count
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _entries.Count;
-            }
-        }
-    }
 
     public void Add(LogLevel level, string eventName, string message, object? data = null, Exception? error = null)
     {

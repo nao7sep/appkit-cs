@@ -28,19 +28,4 @@ public static class AppTheme
             app.RequestedThemeVariant = VariantFor(preference);
         }
     }
-
-    public static ThemePreference Parse(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return ThemePreference.System;
-        }
-
-        return value.Trim().ToLowerInvariant() switch
-        {
-            "light" => ThemePreference.Light,
-            "dark" => ThemePreference.Dark,
-            _ => ThemePreference.System,
-        };
-    }
 }

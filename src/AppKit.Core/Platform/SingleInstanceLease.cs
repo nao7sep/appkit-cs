@@ -23,7 +23,6 @@ public sealed class SingleInstanceLease : IDisposable
     private const int LockNonBlocking = 4;
     private const int UnixInterrupted = 4;
     private static readonly TimeSpan DefaultNotifyTimeout = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan ActivationReadTimeout = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan DefaultDisposeTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(20);
     private static readonly byte[] ActivationFrame = "activate"u8.ToArray();
@@ -103,7 +102,7 @@ public sealed class SingleInstanceLease : IDisposable
         try
         {
             // Start listening before publishing the endpoint so early second launches wait in the
-            // TCP backlog until RegisterActivationHandler / RegisterOwnerActivationHandler runs.
+            // TCP backlog until RegisterOwnerActivationHandler runs.
             listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
@@ -130,19 +129,11 @@ public sealed class SingleInstanceLease : IDisposable
     public static void RegisterOwnerActivationHandler(Action handler)
     {
         ArgumentNullException.ThrowIfNull(handler);
-        Volatile.Read(ref s_current)?.RegisterActivationHandler(handler);
+        Volatile.Read(ref s_current)?.StartActivationListener(handler);
     }
 
-    /// <summary>
-    /// Starts listening for second-launch activation requests and invokes <paramref name="handler"/>
-    /// on a background listener thread whenever another instance contacts this lease (UI callers
-    /// should dispatch to the UI thread, for example via <c>Dispatcher.UIThread.Post</c>).
-    /// Idempotent after the first call.
-    /// </summary>
-    public void RegisterActivationHandler(Action handler)
+    private void StartActivationListener(Action handler)
     {
-        ArgumentNullException.ThrowIfNull(handler);
-
         lock (_gate)
         {
             if (_disposed || _listenerThread is not null)
@@ -322,7 +313,7 @@ public sealed class SingleInstanceLease : IDisposable
         {
             try
             {
-                AtomicFile.WriteAllBytes(endpointPath, bytes, flushToDisk: true, skipIfUnchanged: false);
+                AtomicFile.WriteAllBytes(endpointPath, bytes, flushToDisk: false, skipIfUnchanged: false);
                 return;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -398,19 +389,14 @@ public sealed class SingleInstanceLease : IDisposable
     private void ListenForActivation()
     {
         var stopping = _stopping.Token;
-        var failures = 0;
         while (!stopping.IsCancellationRequested)
         {
             try
             {
                 using var client = _listener.AcceptTcpClient();
-                if (failures > 0)
-                {
-                    _logger?.Info("instance.listener_recovered", "Activation listener recovered.", new { failures });
-                    failures = 0;
-                }
-
-                if (ReadsActivationFrame(client.GetStream(), stopping))
+                var buffer = new byte[ActivationFrame.Length];
+                client.GetStream().ReadExactlyAsync(buffer, stopping).AsTask().GetAwaiter().GetResult();
+                if (buffer.AsSpan().SequenceEqual(ActivationFrame))
                 {
                     try
                     {
@@ -422,43 +408,19 @@ public sealed class SingleInstanceLease : IDisposable
                     }
                 }
             }
-            catch (Exception ex) when (ex is SocketException or ObjectDisposedException or InvalidOperationException && stopping.IsCancellationRequested)
+            catch (Exception ex) when (ex is SocketException or ObjectDisposedException or InvalidOperationException or OperationCanceledException && stopping.IsCancellationRequested)
             {
                 return;
-            }
-            catch (OperationCanceledException) when (stopping.IsCancellationRequested)
-            {
-                return;
-            }
-            catch (OperationCanceledException)
-            {
-                // Single client failed to send a complete frame within ActivationReadTimeout.
             }
             catch (IOException)
             {
-                // Client disconnected mid-frame or timed out; keep accepting legitimate launches.
+                // Client disconnected before completing the frame.
             }
             catch (SocketException ex)
             {
-                // Transient loopback error: warn once and back off exponentially up to 5 seconds.
-                if (failures++ == 0)
-                {
-                    _logger?.Warn("instance.listener_retry", "Activation listener failed to accept a connection; retrying.", error: ex);
-                }
-
-                var backoffMs = Math.Min(100 << Math.Min(failures - 1, 6), 5000);
-                stopping.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(backoffMs));
+                _logger?.Warn("instance.listener_stopped", "Activation listener stopped after socket error.", error: ex);
+                return;
             }
         }
-    }
-
-    private static bool ReadsActivationFrame(NetworkStream stream, CancellationToken stopping)
-    {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stopping);
-        deadline.CancelAfter(ActivationReadTimeout);
-        var buffer = new byte[ActivationFrame.Length];
-        // Read the exact fixed-size frame without waiting for peer EOF or buffering unbounded bytes.
-        stream.ReadExactlyAsync(buffer, deadline.Token).AsTask().GetAwaiter().GetResult();
-        return buffer.AsSpan().SequenceEqual(ActivationFrame);
     }
 }

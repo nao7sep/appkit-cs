@@ -6,46 +6,44 @@ namespace AppKit.Avalonia.Controls;
 /// <summary>
 /// Shared spacing and typography primitives for Settings dialogs so every Avalonia product uses
 /// one consistent section cadence, 13px SemiBold heading scale, and AA-contrast secondary hints.
+/// Spacing for body, section, and checkbox-group stacks lives in <c>AppKitStyles.axaml</c>.
 /// </summary>
 public static class SettingsLayout
 {
-    public const double BodySpacing = 20;
-    public const double SectionSpacing = 8;
-    public const double CheckboxGroupSpacing = 10;
     public const double FieldHintSpacing = 4;
 
-    /// <summary>Top-level vertical container for Settings sections (<c>Spacing = 20</c>).</summary>
+    /// <summary>Top-level vertical container for Settings sections.</summary>
     public static StackPanel Body(params Control[] sections)
     {
-        var panel = new StackPanel { Spacing = BodySpacing };
+        var panel = new StackPanel();
         panel.Classes.Add("appkit-settings-body");
         panel.Children.AddRange(sections);
         return panel;
     }
 
-    /// <summary>Named Settings section with a localized 13px SemiBold heading and <c>Spacing = 8</c>.</summary>
+    /// <summary>Named Settings section with a localized 13px SemiBold heading.</summary>
     public static StackPanel Section(string headingKey, params Control[] children)
     {
-        var section = new StackPanel { Spacing = SectionSpacing };
+        var section = new StackPanel();
         section.Classes.Add("appkit-settings-section");
         section.Children.Add(Heading(headingKey));
         section.Children.AddRange(children);
         return section;
     }
 
-    /// <summary>Section stack (<c>Spacing = 8</c>) for groups that supply a custom header row.</summary>
+    /// <summary>Section stack for groups that supply a custom header row.</summary>
     public static StackPanel Group(params Control[] children)
     {
-        var group = new StackPanel { Spacing = SectionSpacing };
+        var group = new StackPanel();
         group.Classes.Add("appkit-settings-section");
         group.Children.AddRange(children);
         return group;
     }
 
-    /// <summary>Tighter vertical stack (<c>Spacing = 10</c>) for consecutive checkboxes within one section.</summary>
+    /// <summary>Tighter vertical stack for consecutive checkboxes within one section.</summary>
     public static StackPanel CheckboxGroup(params Control[] items)
     {
-        var group = new StackPanel { Spacing = CheckboxGroupSpacing };
+        var group = new StackPanel();
         group.Classes.Add("appkit-checkbox-group");
         group.Children.AddRange(items);
         return group;

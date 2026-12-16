@@ -12,7 +12,6 @@ public static class Localizer
     private static volatile Translator s_translator = Translator.For(Languages.English);
     private static volatile string s_preference = Languages.System;
     private static volatile IReadOnlyList<string> s_computerLanguages = [];
-    private static volatile string s_errorDetailKey = Translator.DefaultErrorDetailKey;
 
     public static Translator Current => s_translator;
     public static string Language => s_translator.Tag;
@@ -26,28 +25,17 @@ public static class Localizer
     /// Configures the embedded resource assembly and prefix for locale files and refreshes
     /// the current translator immediately.
     /// </summary>
-    public static void Configure(
-        Assembly assembly,
-        string resourcePrefix,
-        string errorDetailKey = Translator.DefaultErrorDetailKey)
+    public static void Configure(Assembly assembly, string resourcePrefix)
     {
         Catalogue.Configure(assembly, resourcePrefix);
-        s_errorDetailKey = string.IsNullOrWhiteSpace(errorDetailKey)
-            ? Translator.DefaultErrorDetailKey
-            : errorDetailKey;
-        s_translator = Translator.For(s_translator.Tag, CultureInfo.CurrentCulture, s_errorDetailKey);
+        s_translator = Translator.For(s_translator.Tag, CultureInfo.CurrentCulture);
     }
 
     /// <summary>Configures a custom catalogue loader (e.g. for tests) and refreshes the current translator.</summary>
-    public static void Configure(
-        Func<string, Catalogue> loader,
-        string errorDetailKey = Translator.DefaultErrorDetailKey)
+    internal static void Configure(Func<string, Catalogue> loader)
     {
         Catalogue.Configure(loader);
-        s_errorDetailKey = string.IsNullOrWhiteSpace(errorDetailKey)
-            ? Translator.DefaultErrorDetailKey
-            : errorDetailKey;
-        s_translator = Translator.For(s_translator.Tag, CultureInfo.CurrentCulture, s_errorDetailKey);
+        s_translator = Translator.For(s_translator.Tag, CultureInfo.CurrentCulture);
     }
 
     /// <summary>
@@ -67,8 +55,8 @@ public static class Localizer
             return resolved;
         }
 
-        s_translator = Translator.For(resolved, CultureInfo.CurrentCulture, s_errorDetailKey);
-        RaiseChangedIsolated();
+        s_translator = Translator.For(resolved, CultureInfo.CurrentCulture);
+        Changed?.Invoke();
         return resolved;
     }
 
@@ -77,9 +65,6 @@ public static class Localizer
 
     public static string Of(Message? message) =>
         s_translator.Of(message);
-
-    public static string Number(long value) =>
-        s_translator.Number(value);
 
     /// <summary>
     /// Temporarily switches the active language for the duration of a test scope and restores the
@@ -101,77 +86,31 @@ public static class Localizer
             s_computerLanguages = previousComputer;
             if (changed)
             {
-                RaiseChangedIsolated();
+                Changed?.Invoke();
             }
         }
 
         var resolved = Languages.Resolve(tag, previousComputer);
         var changed = resolved != previousTranslator.Tag;
         s_preference = resolved;
-        s_translator = Translator.For(resolved, computerCulture ?? CultureInfo.CurrentCulture, s_errorDetailKey);
+        s_translator = Translator.For(resolved, computerCulture ?? CultureInfo.CurrentCulture);
 
         try
         {
             if (changed)
             {
-                RaiseChangedOrThrow();
+                Changed?.Invoke();
             }
         }
         catch
         {
-            Restore();
+            s_translator = previousTranslator;
+            s_preference = previousPreference;
+            s_computerLanguages = previousComputer;
             throw;
         }
 
         return new Scope(Restore);
-    }
-
-    private static void RaiseChangedIsolated()
-    {
-        var handlers = Changed;
-        if (handlers is null)
-        {
-            return;
-        }
-
-        foreach (var entry in handlers.GetInvocationList())
-        {
-            try
-            {
-                ((Action)entry)();
-            }
-            catch
-            {
-                // Isolate individual subscriber failures so remaining listeners still retranslate.
-            }
-        }
-    }
-
-    private static void RaiseChangedOrThrow()
-    {
-        var handlers = Changed;
-        if (handlers is null)
-        {
-            return;
-        }
-
-        Exception? firstError = null;
-        foreach (var entry in handlers.GetInvocationList())
-        {
-            try
-            {
-                ((Action)entry)();
-            }
-            catch (Exception ex)
-            {
-                firstError ??= ex;
-            }
-        }
-
-        if (firstError is not null)
-        {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(firstError).Throw();
-        }
     }
 
     private sealed class Scope(Action restore) : IDisposable

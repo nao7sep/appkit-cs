@@ -35,7 +35,7 @@ public sealed class IdGeneratorTests
 
         // Exhausting all 1-character IDs throws instead of looping indefinitely.
         var allSingleChars = IdGenerator.UrlSafeAlphabet.Select(c => c.ToString()).ToArray();
-        Assert.Throws<InvalidOperationException>(() => IdGenerator.NewUnique(allSingleChars, length: 1, maxAttempts: 10));
+        Assert.Throws<InvalidOperationException>(() => IdGenerator.NewUnique(allSingleChars, length: 1));
     }
 
     [Fact]

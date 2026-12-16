@@ -9,7 +9,7 @@ namespace AppKit.Avalonia.Controls;
 /// <c>Avalonia.Native</c> from double-applying padding and scroll offset to the native IME
 /// candidate window position.
 /// </summary>
-public sealed class MacOsTextInputMethodClient : TextInputMethodClient
+internal sealed class MacOsTextInputMethodClient : TextInputMethodClient
 {
     private readonly TextInputMethodClient _inner;
     private readonly Visual _coordinateVisual;
