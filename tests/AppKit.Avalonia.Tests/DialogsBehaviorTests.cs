@@ -10,6 +10,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
@@ -348,6 +349,125 @@ public sealed class DialogsBehaviorTests
 
         var twoCol = new ShortcutsDialog("Shortcuts", sections, twoColumns: true);
         Assert.Equal(780.0, twoCol.DesignedWidth);
+    }
+
+    [AvaloniaFact]
+    public void UnsavedQuitDialog_OrdersButtonsFocusesRetryAndMapsAllChoices()
+    {
+        var dialog = UnsavedQuitDialog.CreateRaw(
+            title: "Changes not saved",
+            paragraphs: ["First detail line.", "Second warning line."],
+            retryLabel: "Retry",
+            quitAnywayLabel: "Quit anyway",
+            cancelLabel: "Cancel");
+
+        Assert.Equal(UnsavedQuitDialog.DefaultWidth, dialog.DesignedWidth);
+        var buttons = dialog.GetLogicalDescendants().OfType<Button>()
+            .Where(b => b.Tag is string)
+            .ToArray();
+        Assert.Equal(
+            [UnsavedQuitDialog.CancelTag, UnsavedQuitDialog.RetryTag, UnsavedQuitDialog.QuitAnywayTag],
+            buttons.Select(b => (string)b.Tag!).ToArray());
+
+        var cancel = dialog.FindFooterButton(UnsavedQuitDialog.CancelTag)!;
+        var retry = dialog.FindFooterButton(UnsavedQuitDialog.RetryTag)!;
+        var quitAnyway = dialog.FindFooterButton(UnsavedQuitDialog.QuitAnywayTag)!;
+
+        Assert.False(cancel.IsDefault);
+        Assert.True(retry.IsDefault);
+        Assert.False(quitAnyway.IsDefault);
+        Assert.Contains("destructive", quitAnyway.Classes);
+        Assert.Equal(UnsavedQuitChoice.Stay, dialog.Choice);
+
+        dialog.Show();
+        try
+        {
+            dialog.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.Escape,
+                Source = dialog,
+            });
+            Assert.False(dialog.IsVisible);
+            Assert.Null(dialog.Result);
+            Assert.Equal(UnsavedQuitChoice.Stay, dialog.Choice);
+        }
+        finally
+        {
+            if (dialog.IsVisible)
+            {
+                dialog.CloseUnanswered();
+            }
+        }
+
+        var retryDialog = UnsavedQuitDialog.CreateRaw("Title", "Body");
+        retryDialog.Show();
+        try
+        {
+            retryDialog.FindFooterButton(UnsavedQuitDialog.RetryTag)!
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(UnsavedQuitChoice.Retry, retryDialog.Choice);
+        }
+        finally
+        {
+            if (retryDialog.IsVisible)
+            {
+                retryDialog.CloseUnanswered();
+            }
+        }
+
+        var quitDialog = UnsavedQuitDialog.Create(
+            "Title",
+            [Message.Of("quit.detail")],
+            "Retry",
+            "Quit anyway",
+            "Cancel");
+        quitDialog.Show();
+        try
+        {
+            quitDialog.FindFooterButton(UnsavedQuitDialog.QuitAnywayTag)!
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(UnsavedQuitChoice.QuitAnyway, quitDialog.Choice);
+        }
+        finally
+        {
+            if (quitDialog.IsVisible)
+            {
+                quitDialog.CloseUnanswered();
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public void UnsavedQuitDialog_LocalizedConstructorUpdatesOnLanguageSwitch()
+    {
+        var en = Catalogue.Parse("en", """{"t":"Not saved","m":"Changes failed.","r":"Retry","q":"Quit anyway","c":"Cancel"}""");
+        var ja = Catalogue.Parse("ja", """{"t":"未保存","m":"保存に失敗しました。","r":"再試行","q":"このまま終了","c":"キャンセル"}""");
+        Localizer.Configure(tag => tag == "ja" ? ja : en);
+        Localizer.Use("en", ["en-US"]);
+
+        var dialog = new UnsavedQuitDialog("t", "m", "r", "q", "c");
+        dialog.Show();
+        try
+        {
+            Assert.Equal("Not saved", dialog.Title);
+            Assert.Equal("Retry", ExtractButtonLabel(dialog.FindFooterButton(UnsavedQuitDialog.RetryTag)!));
+
+            using (Localizer.Speaking("ja"))
+            {
+                Assert.Equal("未保存", dialog.Title);
+                Assert.Equal("再試行", ExtractButtonLabel(dialog.FindFooterButton(UnsavedQuitDialog.RetryTag)!));
+            }
+
+            Assert.Equal("Not saved", dialog.Title);
+        }
+        finally
+        {
+            if (dialog.IsVisible)
+            {
+                dialog.CloseUnanswered();
+            }
+        }
     }
 
     [AvaloniaFact]

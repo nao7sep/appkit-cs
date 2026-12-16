@@ -4,9 +4,13 @@ using AppKit.Avalonia.I18n;
 using AppKit.Core.I18n;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Data;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Threading;
 using Xunit;
 
 namespace AppKit.Avalonia.Tests;
@@ -327,6 +331,114 @@ public sealed class ControlsAndLocalizationTests
         var lightBrush = Assert.IsAssignableFrom<global::Avalonia.Media.ISolidColorBrush>(lightObj);
         var darkBrush = Assert.IsAssignableFrom<global::Avalonia.Media.ISolidColorBrush>(darkObj);
         Assert.NotEqual(lightBrush.Color, darkBrush.Color);
+    }
+
+    [Fact]
+    public void Tablist_TargetIndex_HandlesHorizontalVerticalWrapEmptyAndBounds()
+    {
+        Assert.Null(Tablist.TargetIndex(Key.Right, 0, 0));
+        Assert.Null(Tablist.TargetIndex(Key.Up, 0, 3, Orientation.Horizontal));
+        Assert.Null(Tablist.TargetIndex(Key.Right, 0, 3, Orientation.Vertical));
+
+        Assert.Equal(0, Tablist.TargetIndex(Key.Left, 0, 3));
+        Assert.Equal(1, Tablist.TargetIndex(Key.Right, 0, 3));
+        Assert.Equal(2, Tablist.TargetIndex(Key.Right, 2, 3));
+        Assert.Equal(0, Tablist.TargetIndex(Key.Home, 2, 3));
+        Assert.Equal(2, Tablist.TargetIndex(Key.End, 0, 3));
+
+        // Wrap enabled loops at ends.
+        Assert.Equal(2, Tablist.TargetIndex(Key.Left, 0, 3, wrap: true));
+        Assert.Equal(0, Tablist.TargetIndex(Key.Right, 2, 3, wrap: true));
+
+        // Vertical tablist responds to Up/Down.
+        Assert.Equal(1, Tablist.TargetIndex(Key.Down, 0, 3, Orientation.Vertical));
+        Assert.Equal(0, Tablist.TargetIndex(Key.Up, 1, 3, Orientation.Vertical));
+
+        // Out-of-range current selection recovers cleanly.
+        Assert.Equal(0, Tablist.TargetIndex(Key.Right, -1, 3));
+        Assert.Equal(2, Tablist.TargetIndex(Key.Left, -1, 3));
+    }
+
+    [AvaloniaFact]
+    public void Tablist_Attach_EnforcesSingleTabStopArrowNavigationAndSkipsDisabledTabs()
+    {
+        var tab0 = new TabStripItem { Content = "General" };
+        var tab1 = new TabStripItem { Content = "Disabled", IsEnabled = false };
+        var tab2 = new TabStripItem { Content = "Advanced" };
+        var strip = new TabStrip
+        {
+            Items = { tab0, tab1, tab2 },
+            SelectedIndex = 0,
+        };
+        Tablist.Attach(strip);
+
+        var trailing = new Button { Content = "Done" };
+        var window = new Window
+        {
+            Content = new StackPanel
+            {
+                Children = { strip, trailing },
+            },
+        };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(KeyboardNavigationMode.Once, KeyboardNavigation.GetTabNavigation(strip));
+            Assert.Same(tab0, KeyboardNavigation.GetTabOnceActiveElement(strip));
+
+            tab0.Focus(NavigationMethod.Tab);
+            Dispatcher.UIThread.RunJobs();
+
+            static void Press(Window w, Key key)
+            {
+                w.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, null);
+                w.KeyRelease(key, RawInputModifiers.None, PhysicalKey.None, null);
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            // Left at index 0 stays put.
+            Press(window, Key.Left);
+            Assert.Equal(0, strip.SelectedIndex);
+            Assert.True(tab0.IsFocused);
+
+            // Right skips disabled tab1 and selects/focuses tab2.
+            Press(window, Key.Right);
+            Assert.Equal(2, strip.SelectedIndex);
+            Assert.True(tab2.IsFocused);
+            Assert.Same(tab2, KeyboardNavigation.GetTabOnceActiveElement(strip));
+
+            // Right at last tab stays at tab2 (no wrap).
+            Press(window, Key.Right);
+            Assert.Equal(2, strip.SelectedIndex);
+
+            // Home returns to tab0.
+            Press(window, Key.Home);
+            Assert.Equal(0, strip.SelectedIndex);
+            Assert.True(tab0.IsFocused);
+
+            // End jumps to tab2.
+            Press(window, Key.End);
+            Assert.Equal(2, strip.SelectedIndex);
+            Assert.True(tab2.IsFocused);
+
+            // Tab leaves the entire strip directly for the trailing button.
+            Press(window, Key.Tab);
+            Assert.False(tab0.IsFocused);
+            Assert.False(tab1.IsFocused);
+            Assert.False(tab2.IsFocused);
+            Assert.True(trailing.IsFocused);
+
+            // Programmatic selection change updates TabOnceActiveElement without stealing focus from trailing button.
+            strip.SelectedIndex = 0;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(tab0, KeyboardNavigation.GetTabOnceActiveElement(strip));
+            Assert.True(trailing.IsFocused);
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     private sealed class InlineCommand(Action run, bool canExecute = true) : System.Windows.Input.ICommand

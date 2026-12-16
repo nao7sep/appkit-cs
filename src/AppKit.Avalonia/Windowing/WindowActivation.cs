@@ -1,7 +1,7 @@
 using AppKit.Avalonia.Controls;
+using AppKit.Avalonia.Dialogs;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.VisualTree;
 
 namespace AppKit.Avalonia.Windowing;
 
@@ -38,9 +38,8 @@ public static class CloseWindowShortcut
                 return;
             }
 
-            var command = window.GetPlatformSettings()?.HotkeyConfiguration.CommandModifiers
-                ?? (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control);
-            if (e.Key == Key.W && e.KeyModifiers == command)
+            var command = ShortcutModifiers.CommandModifier(window);
+            if (ShortcutChord.Letter(command, Key.W).Matches(e))
             {
                 e.Handled = true;
                 if (canClose?.Invoke() ?? true)
