@@ -28,6 +28,9 @@ public sealed record SessionLoggerOptions
     /// <summary>Optional clock for deterministic timestamps in tests.</summary>
     public TimeProvider? TimeProvider { get; init; }
 
+    /// <summary>Optional explicit UTC timestamp used only when naming the session log file (defaults to current clock time).</summary>
+    public DateTimeOffset? FileStamp { get; init; }
+
     /// <summary>
     /// Checks an app's debug environment variable (e.g. <c>&lt;APPNAME&gt;_DEBUG=1</c>).
     /// </summary>
@@ -91,7 +94,7 @@ public sealed class SessionLogger : IAppLogger, IDisposable
         }
         else
         {
-            _fileSink = new SessionFileSink(options.LogsDirectory!, _time);
+            _fileSink = new SessionFileSink(options.LogsDirectory!, _time, options.FileStamp);
             _primarySink = _fileSink;
             _ownsPrimarySink = true;
         }
@@ -172,22 +175,34 @@ public sealed class SessionLogger : IAppLogger, IDisposable
         }
     }
 
-    private static string RedactRawLine(string line)
+    private string RedactRawLine(string line)
     {
         try
         {
             var parsed = JsonNode.Parse(line);
-            if (parsed is not null)
+            if (parsed is JsonObject obj)
             {
-                return (CredentialMask.Apply(parsed) ?? parsed).ToJsonString(s_lineOptions);
+                return (CredentialMask.Apply(obj) ?? obj).ToJsonString(s_lineOptions);
             }
-        }
-        catch (JsonException)
-        {
-            // Fall back to text masking only for non-JSON lines.
-        }
 
-        return CredentialMask.Apply(line);
+            return FormatLine(
+                _time.GetUtcNow(),
+                LogLevel.Warn,
+                "log.import_failed",
+                "Imported log entry was not a JSON object",
+                data: null,
+                error: null);
+        }
+        catch (Exception ex)
+        {
+            return FormatLine(
+                _time.GetUtcNow(),
+                LogLevel.Warn,
+                "log.import_failed",
+                "Imported log entry could not be parsed",
+                data: null,
+                error: ex);
+        }
     }
 
     /// <summary>Drains pending startup-held entries into this logger in their original order.</summary>
@@ -393,7 +408,7 @@ public sealed class SessionLogger : IAppLogger, IDisposable
         }
     }
 
-    private sealed class SessionFileSink(string logsDirectory, TimeProvider time) : ILogSink
+    private sealed class SessionFileSink(string logsDirectory, TimeProvider time, DateTimeOffset? fileStamp) : ILogSink
     {
         private const int MaxSequentialCollisionAttempts = 64;
         private volatile string? _filePath;
@@ -431,7 +446,7 @@ public sealed class SessionLogger : IAppLogger, IDisposable
                 }
             }
 
-            var stamp = UtcTimestamps.FileStamp(time.GetUtcNow());
+            var stamp = UtcTimestamps.FileStamp(fileStamp ?? time.GetUtcNow());
 
             for (var suffix = 1; suffix <= MaxSequentialCollisionAttempts; suffix++)
             {

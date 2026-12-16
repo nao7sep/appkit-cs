@@ -147,17 +147,48 @@ public sealed class SessionLoggerTests : IDisposable
         logger.ImportRawLines([
             """{"time":"2026-12-09T07:00:01.000Z","level":"info","event":"child.apply","message":"api_key=xyz"}""",
             """{"time":"2026-12-09T07:00:02.000Z","level":"info","event":"child.path","data":{"path":"C:\\tmp\\cookie=sample.txt","note":"authorization: Bearer secret-123"}}""",
+            """{"time":"2026-12-09T07:00:03.000Z","level":"info","event":"child.dup","data":{"a":1,"a":2}}""",
+            """{"time":"2026-12-09T07:00:04.000Z","level":"info","event":"child.surrogate","message":"\uD800"}""",
+            """{"time":"2026-12-09T07:00:05.000Z","level":"info","event":"child.after","message":"survived"}""",
         ]);
         logger.Close(TimeSpan.FromSeconds(2));
 
         var lines = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(3, lines.Length);
+        Assert.Equal(6, lines.Length);
         using var importedPathDoc = JsonDocument.Parse(lines[2]);
         Assert.Equal("child.path", importedPathDoc.RootElement.GetProperty("event").GetString());
         Assert.DoesNotContain("sample.txt", importedPathDoc.RootElement.GetProperty("data").GetProperty("path").GetString());
         Assert.DoesNotContain("secret-123", importedPathDoc.RootElement.GetProperty("data").GetProperty("note").GetString());
+        using var dupFallback = JsonDocument.Parse(lines[3]);
+        Assert.Equal("log.import_failed", dupFallback.RootElement.GetProperty("event").GetString());
+        using var surrogateFallback = JsonDocument.Parse(lines[4]);
+        Assert.Equal("log.import_failed", surrogateFallback.RootElement.GetProperty("event").GetString());
+        using var survivedDoc = JsonDocument.Parse(lines[5]);
+        Assert.Equal("child.after", survivedDoc.RootElement.GetProperty("event").GetString());
         Assert.Contains("storage.permissions", lines[0]);
         Assert.Contains("api_key=[REDACTED]", lines[1]);
+    }
+
+    [Fact]
+    public void SessionLogger_FileStampNamesFileWithoutFreezingEventTimestamps()
+    {
+        var logsDir = Path.Combine(_tempDir, "stamped-logs");
+        var pastSession = new DateTimeOffset(2025, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var liveClock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 9, 8, 30, 0, TimeSpan.Zero));
+
+        using var logger = new SessionLogger(new SessionLoggerOptions
+        {
+            LogsDirectory = logsDir,
+            FileStamp = pastSession,
+            TimeProvider = liveClock,
+        });
+        logger.Info("child.start", "Running");
+        logger.Close(TimeSpan.FromSeconds(2));
+
+        Assert.Equal("20250102-030405-utc.jsonl", Path.GetFileName(logger.SessionFilePath));
+        var line = File.ReadAllLines(logger.SessionFilePath!).Single();
+        using var doc = JsonDocument.Parse(line);
+        Assert.Equal("2026-12-09T08:30:00.000Z", doc.RootElement.GetProperty("time").GetString());
     }
 
     [Fact]
