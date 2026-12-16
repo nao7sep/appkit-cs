@@ -317,7 +317,24 @@ public sealed class SingleInstanceLease : IDisposable
     private static void PublishEndpoint(string endpointPath, int port)
     {
         var bytes = Encoding.ASCII.GetBytes(port.ToString(CultureInfo.InvariantCulture));
-        AtomicFile.WriteAllBytes(endpointPath, bytes, flushToDisk: true, skipIfUnchanged: false);
+        var started = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            try
+            {
+                AtomicFile.WriteAllBytes(endpointPath, bytes, flushToDisk: true, skipIfUnchanged: false);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (Stopwatch.GetElapsedTime(started) >= TimeSpan.FromMilliseconds(500))
+                {
+                    throw;
+                }
+
+                Thread.Sleep(20);
+            }
+        }
     }
 
     private static void TryDeleteEndpoint(string endpointPath)
@@ -341,13 +358,17 @@ public sealed class SingleInstanceLease : IDisposable
 
         try
         {
-            using var file = new FileStream(
-                endpointPath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(file, Encoding.ASCII);
-            var text = reader.ReadToEnd().Trim();
+            string text;
+            using (var file = new FileStream(
+                       endpointPath,
+                       FileMode.Open,
+                       FileAccess.Read,
+                       FileShare.ReadWrite | FileShare.Delete))
+            using (var reader = new StreamReader(file, Encoding.ASCII))
+            {
+                text = reader.ReadToEnd().Trim();
+            }
+
             if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var port) &&
                 port is > 0 and <= 65535)
             {
@@ -362,7 +383,7 @@ public sealed class SingleInstanceLease : IDisposable
         {
             // Remaining notification budget expired while connecting or writing.
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Owner may still be creating, replacing, or removing the endpoint file; retry briefly.
         }
