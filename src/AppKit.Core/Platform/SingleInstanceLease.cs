@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using AppKit.Core.Logging;
+using AppKit.Core.Storage;
 
 namespace AppKit.Core.Platform;
 
@@ -24,12 +25,14 @@ public sealed class SingleInstanceLease : IDisposable
     private static readonly TimeSpan DefaultNotifyTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan ActivationReadTimeout = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan DefaultDisposeTimeout = TimeSpan.FromSeconds(2);
-    private static ReadOnlySpan<byte> ActivationFrame => "activate"u8;
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(20);
+    private static readonly byte[] ActivationFrame = "activate"u8.ToArray();
 
     private static SingleInstanceLease? s_current;
 
     private readonly Lock _gate = new();
     private readonly TcpListener _listener;
+    private readonly string _endpointPath;
     private readonly CancellationTokenSource _stopping = new();
     private readonly IAppLogger? _logger;
     private FileStream? _ownership;
@@ -37,10 +40,11 @@ public sealed class SingleInstanceLease : IDisposable
     private Action? _activate;
     private bool _disposed;
 
-    private SingleInstanceLease(FileStream ownership, TcpListener listener, IAppLogger? logger)
+    private SingleInstanceLease(FileStream ownership, TcpListener listener, string endpointPath, IAppLogger? logger)
     {
         _ownership = ownership;
         _listener = listener;
+        _endpointPath = endpointPath;
         _logger = logger;
     }
 
@@ -66,55 +70,38 @@ public sealed class SingleInstanceLease : IDisposable
         var leasePath = Path.Combine(root, LeaseFileName);
         var endpointPath = Path.Combine(root, EndpointFileName);
 
-        FileStream ownership;
-        try
+        var started = Stopwatch.GetTimestamp();
+        FileStream? ownership = null;
+        while (!TryOpenOwnership(root, leasePath, lockUnix, out ownership))
         {
-            // Keep instance.lock stable on disk and never unlink it: aliases, symlinks, and
-            // concurrent openers must contend on the exact same inode / file handle.
-            var options = new FileStreamOptions
+            var remaining = effectiveTimeout - Stopwatch.GetElapsedTime(started);
+            if (remaining <= TimeSpan.Zero)
             {
-                Mode = FileMode.OpenOrCreate,
-                Access = FileAccess.ReadWrite,
-                Share = FileShare.None,
-            };
-            if (!OperatingSystem.IsWindows())
-            {
-                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                logger?.Warn("instance.notify_timeout", "Could not reach running instance to activate its window.", new { endpointPath });
+                lease = null;
+                return false;
             }
 
-            ownership = new FileStream(leasePath, options);
-        }
-        catch (IOException error) when (IsSharingConflict(error))
-        {
-            NotifyPrimary(endpointPath, effectiveTimeout, logger);
-            lease = null;
-            return false;
+            if (TryNotifyPrimaryOnce(endpointPath, remaining))
+            {
+                lease = null;
+                return false;
+            }
+
+            remaining = effectiveTimeout - Stopwatch.GetElapsedTime(started);
+            if (remaining <= TimeSpan.Zero)
+            {
+                logger?.Warn("instance.notify_timeout", "Could not reach running instance to activate its window.", new { endpointPath });
+                lease = null;
+                return false;
+            }
+
+            Thread.Sleep(remaining < RetryDelay ? remaining : RetryDelay);
         }
 
         TcpListener? listener = null;
         try
         {
-            if (!OperatingSystem.IsWindows())
-            {
-                // Verify native kernel flock directly so disabled managed file locking cannot admit
-                // two competing writers on the same storage root or directory alias.
-                var lockingError = (lockUnix ?? LockUnix)(ownership);
-                if (lockingError != 0)
-                {
-                    if (IsWouldBlock(lockingError))
-                    {
-                        ownership.Dispose();
-                        NotifyPrimary(endpointPath, effectiveTimeout, logger);
-                        lease = null;
-                        return false;
-                    }
-
-                    throw new IOException(
-                        $"Could not reserve storage root '{root}'.",
-                        new Win32Exception(lockingError));
-                }
-            }
-
             // Start listening before publishing the endpoint so early second launches wait in the
             // TCP backlog until RegisterActivationHandler / RegisterOwnerActivationHandler runs.
             listener = new TcpListener(IPAddress.Loopback, 0);
@@ -122,21 +109,23 @@ public sealed class SingleInstanceLease : IDisposable
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
             PublishEndpoint(endpointPath, port);
 
-            lease = new SingleInstanceLease(ownership, listener, logger);
-            Volatile.Write(ref s_current, lease);
+            lease = new SingleInstanceLease(ownership!, listener, endpointPath, logger);
+            Interlocked.CompareExchange(ref s_current, lease, null);
             return true;
         }
         catch
         {
             listener?.Stop();
-            ownership.Dispose();
+            ownership!.Dispose();
             throw;
         }
     }
 
     /// <summary>
     /// Registers the window activation callback on the current process lease (no-op if no lease
-    /// is held or a handler was already registered).
+    /// is held or a handler was already registered). <paramref name="handler"/> is invoked on a
+    /// background listener thread; UI callers should dispatch to the UI thread (for example via
+    /// <c>Dispatcher.UIThread.Post</c>).
     /// </summary>
     public static void RegisterOwnerActivationHandler(Action handler)
     {
@@ -146,7 +135,9 @@ public sealed class SingleInstanceLease : IDisposable
 
     /// <summary>
     /// Starts listening for second-launch activation requests and invokes <paramref name="handler"/>
-    /// whenever another instance contacts this lease. Idempotent after the first call.
+    /// on a background listener thread whenever another instance contacts this lease (UI callers
+    /// should dispatch to the UI thread, for example via <c>Dispatcher.UIThread.Post</c>).
+    /// Idempotent after the first call.
     /// </summary>
     public void RegisterActivationHandler(Action handler)
     {
@@ -201,7 +192,7 @@ public sealed class SingleInstanceLease : IDisposable
         {
             _stopping.Cancel();
             _listener.Stop();
-            if (listenerThread is not null)
+            if (listenerThread is not null && Thread.CurrentThread != listenerThread)
             {
                 var clamped = drainTimeout < TimeSpan.Zero && drainTimeout != Timeout.InfiniteTimeSpan
                     ? TimeSpan.Zero
@@ -211,12 +202,79 @@ public sealed class SingleInstanceLease : IDisposable
         }
         finally
         {
-            ownership?.Dispose();
+            if (ownership is not null)
+            {
+                TryDeleteEndpoint(_endpointPath);
+                ownership.Dispose();
+            }
+
             if (joined)
             {
                 _stopping.Dispose();
             }
         }
+    }
+
+    private static bool TryOpenOwnership(
+        string root,
+        string leasePath,
+        Func<FileStream, int>? lockUnix,
+        out FileStream? ownership)
+    {
+        FileStream stream;
+        try
+        {
+            // Keep instance.lock stable on disk and never unlink it: aliases, symlinks, and
+            // concurrent openers must contend on the exact same inode / file handle.
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.OpenOrCreate,
+                Access = FileAccess.ReadWrite,
+                Share = FileShare.None,
+            };
+            if (!OperatingSystem.IsWindows())
+            {
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+
+            stream = new FileStream(leasePath, options);
+        }
+        catch (IOException error) when (IsSharingConflict(error))
+        {
+            ownership = null;
+            return false;
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            try
+            {
+                // Verify native kernel flock directly so disabled managed file locking cannot admit
+                // two competing writers on the same storage root or directory alias.
+                var lockingError = (lockUnix ?? LockUnix)(stream);
+                if (lockingError != 0)
+                {
+                    stream.Dispose();
+                    if (IsWouldBlock(lockingError))
+                    {
+                        ownership = null;
+                        return false;
+                    }
+
+                    throw new IOException(
+                        $"Could not reserve storage root '{root}'.",
+                        new Win32Exception(lockingError));
+                }
+            }
+            catch
+            {
+                stream.Dispose();
+                throw;
+            }
+        }
+
+        ownership = stream;
+        return true;
     }
 
     private static bool IsSharingConflict(IOException error) => OperatingSystem.IsWindows()
@@ -258,54 +316,62 @@ public sealed class SingleInstanceLease : IDisposable
 
     private static void PublishEndpoint(string endpointPath, int port)
     {
-        var options = new FileStreamOptions
-        {
-            Mode = FileMode.Create,
-            Access = FileAccess.Write,
-            Share = FileShare.ReadWrite,
-        };
-        if (!OperatingSystem.IsWindows())
-        {
-            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        }
-
-        using var file = new FileStream(endpointPath, options);
-        file.Write(Encoding.ASCII.GetBytes(port.ToString(CultureInfo.InvariantCulture)));
-        file.Flush(flushToDisk: true);
+        var bytes = Encoding.ASCII.GetBytes(port.ToString(CultureInfo.InvariantCulture));
+        AtomicFile.WriteAllBytes(endpointPath, bytes, flushToDisk: true, skipIfUnchanged: false);
     }
 
-    private static void NotifyPrimary(string endpointPath, TimeSpan timeout, IAppLogger? logger)
+    private static void TryDeleteEndpoint(string endpointPath)
     {
-        var started = Stopwatch.GetTimestamp();
-        while (Stopwatch.GetElapsedTime(started) < timeout)
+        try
         {
-            try
-            {
-                using var file = new FileStream(endpointPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                using var reader = new StreamReader(file, Encoding.ASCII);
-                var text = reader.ReadToEnd().Trim();
-                if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var port) &&
-                    port is > 0 and <= 65535)
-                {
-                    using var client = new TcpClient { SendTimeout = 1000 };
-                    client.Connect(IPAddress.Loopback, port);
-                    client.GetStream().Write(ActivationFrame);
-                    return;
-                }
-            }
-            catch (IOException)
-            {
-                // Owner may still be creating or rewriting the endpoint file; retry briefly.
-            }
-            catch (SocketException)
-            {
-                // Stale endpoint from an earlier run or owner still binding; retry briefly.
-            }
+            File.Delete(endpointPath);
+        }
+        catch
+        {
+            // Best-effort cleanup while instance.lock is still held.
+        }
+    }
 
-            Thread.Sleep(20);
+    private static bool TryNotifyPrimaryOnce(string endpointPath, TimeSpan timeout)
+    {
+        if (timeout <= TimeSpan.Zero)
+        {
+            return false;
         }
 
-        logger?.Warn("instance.notify_timeout", "Could not reach running instance to activate its window.", new { endpointPath });
+        try
+        {
+            using var file = new FileStream(
+                endpointPath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(file, Encoding.ASCII);
+            var text = reader.ReadToEnd().Trim();
+            if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var port) &&
+                port is > 0 and <= 65535)
+            {
+                using var client = new TcpClient();
+                using var cts = new CancellationTokenSource(timeout);
+                client.ConnectAsync(IPAddress.Loopback, port, cts.Token).AsTask().GetAwaiter().GetResult();
+                client.GetStream().WriteAsync(ActivationFrame.AsMemory(), cts.Token).AsTask().GetAwaiter().GetResult();
+                return true;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Remaining notification budget expired while connecting or writing.
+        }
+        catch (IOException)
+        {
+            // Owner may still be creating, replacing, or removing the endpoint file; retry briefly.
+        }
+        catch (SocketException)
+        {
+            // Stale endpoint from an earlier run or owner still binding/shutting down; retry briefly.
+        }
+
+        return false;
     }
 
     private void ListenForActivation()

@@ -32,7 +32,7 @@ public static class Tablist
         strip.Loaded += (_, _) => KeepTabStop(strip);
         strip.ContainerPrepared += (_, e) =>
         {
-            if (e.Index == strip.SelectedIndex)
+            if (e.Index == strip.SelectedIndex || KeyboardNavigation.GetTabOnceActiveElement(strip) is null)
             {
                 KeepTabStop(strip);
             }
@@ -49,46 +49,28 @@ public static class Tablist
         int currentIndex,
         int count,
         Orientation orientation = Orientation.Horizontal,
-        bool wrap = false)
-    {
-        if (count <= 0)
-        {
-            return null;
-        }
-
-        if (key == Key.Home)
-        {
-            return 0;
-        }
-
-        if (key == Key.End)
-        {
-            return count - 1;
-        }
-
-        var step = StepForKey(key, orientation);
-        if (step == 0)
-        {
-            return null;
-        }
-
-        if (currentIndex < 0 || currentIndex >= count)
-        {
-            return step > 0 ? 0 : count - 1;
-        }
-
-        var next = currentIndex + step;
-        return wrap
-            ? (next + count) % count
-            : Math.Clamp(next, 0, count - 1);
-    }
+        bool wrap = false) =>
+        TryResolveNavigation(key, currentIndex, count, orientation, wrap, static _ => true, out var target)
+            ? target
+            : null;
 
     private static void KeepTabStop(TabStrip strip)
     {
-        var selected = strip.SelectedIndex >= 0
-            ? strip.ContainerFromIndex(strip.SelectedIndex)
+        var count = strip.ItemCount;
+        int? targetIndex = null;
+        if (strip.SelectedIndex >= 0 && strip.SelectedIndex < count && IsSelectable(strip, strip.SelectedIndex))
+        {
+            targetIndex = strip.SelectedIndex;
+        }
+        else if (count > 0)
+        {
+            targetIndex = FindFirstSelectable(0, 1, count, index => IsSelectable(strip, index));
+        }
+
+        var element = targetIndex is { } index
+            ? strip.ContainerFromIndex(index)
             : null;
-        KeyboardNavigation.SetTabOnceActiveElement(strip, selected);
+        KeyboardNavigation.SetTabOnceActiveElement(strip, element);
     }
 
     private static void OnKeyDown(object? sender, KeyEventArgs e, Orientation orientation, bool wrap)
@@ -98,35 +80,57 @@ public static class Tablist
             return;
         }
 
-        var count = strip.ItemCount;
-        if (count <= 0)
-        {
-            return;
-        }
-
-        if (e.Key == Key.Home)
-        {
-            e.Handled = true;
-            SelectAndFocus(strip, FindFirstSelectable(strip, 0, 1, count));
-            return;
-        }
-
-        if (e.Key == Key.End)
-        {
-            e.Handled = true;
-            SelectAndFocus(strip, FindFirstSelectable(strip, count - 1, -1, count));
-            return;
-        }
-
-        var step = StepForKey(e.Key, orientation);
-        if (step == 0)
+        if (!TryResolveNavigation(
+                e.Key,
+                strip.SelectedIndex,
+                strip.ItemCount,
+                orientation,
+                wrap,
+                index => IsSelectable(strip, index),
+                out var target))
         {
             return;
         }
 
         e.Handled = true;
-        var next = FindNextSelectable(strip, strip.SelectedIndex, step, count, wrap);
-        SelectAndFocus(strip, next);
+        SelectAndFocus(strip, target);
+    }
+
+    private static bool TryResolveNavigation(
+        Key key,
+        int currentIndex,
+        int count,
+        Orientation orientation,
+        bool wrap,
+        Func<int, bool> isSelectable,
+        out int? target)
+    {
+        target = null;
+        if (count <= 0)
+        {
+            return false;
+        }
+
+        if (key == Key.Home)
+        {
+            target = FindFirstSelectable(0, 1, count, isSelectable);
+            return true;
+        }
+
+        if (key == Key.End)
+        {
+            target = FindFirstSelectable(count - 1, -1, count, isSelectable);
+            return true;
+        }
+
+        var step = StepForKey(key, orientation);
+        if (step == 0)
+        {
+            return false;
+        }
+
+        target = FindNextSelectable(currentIndex, step, count, wrap, isSelectable);
+        return true;
     }
 
     private static void SelectAndFocus(TabStrip strip, int? index)
@@ -149,11 +153,11 @@ public static class Tablist
         _ => 0,
     };
 
-    private static int? FindFirstSelectable(TabStrip strip, int start, int step, int count)
+    private static int? FindFirstSelectable(int start, int step, int count, Func<int, bool> isSelectable)
     {
         for (var i = start; i >= 0 && i < count; i += step)
         {
-            if (IsSelectable(strip, i))
+            if (isSelectable(i))
             {
                 return i;
             }
@@ -162,11 +166,11 @@ public static class Tablist
         return null;
     }
 
-    private static int? FindNextSelectable(TabStrip strip, int current, int step, int count, bool wrap)
+    private static int? FindNextSelectable(int current, int step, int count, bool wrap, Func<int, bool> isSelectable)
     {
         if (current < 0 || current >= count)
         {
-            return FindFirstSelectable(strip, step > 0 ? 0 : count - 1, step, count);
+            return FindFirstSelectable(step > 0 ? 0 : count - 1, step, count, isSelectable);
         }
 
         if (wrap)
@@ -174,7 +178,7 @@ public static class Tablist
             for (var offset = 1; offset <= count; offset++)
             {
                 var candidate = (current + offset * step + count) % count;
-                if (IsSelectable(strip, candidate))
+                if (isSelectable(candidate))
                 {
                     return candidate;
                 }
@@ -185,13 +189,13 @@ public static class Tablist
 
         for (var candidate = current + step; candidate >= 0 && candidate < count; candidate += step)
         {
-            if (IsSelectable(strip, candidate))
+            if (isSelectable(candidate))
             {
                 return candidate;
             }
         }
 
-        return IsSelectable(strip, current) ? current : null;
+        return isSelectable(current) ? current : null;
     }
 
     private static bool IsSelectable(TabStrip strip, int index) =>

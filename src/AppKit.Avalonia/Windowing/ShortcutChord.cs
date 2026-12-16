@@ -22,6 +22,7 @@ public sealed class ShortcutChord : IEquatable<ShortcutChord>
 
     private readonly ChordKind _kind;
     private readonly string[] _characters;
+    private readonly IReadOnlyList<string> _readOnlyCharacters;
 
     private ShortcutChord(ChordKind kind, Key key, KeyModifiers modifiers, string[] characters)
     {
@@ -29,6 +30,7 @@ public sealed class ShortcutChord : IEquatable<ShortcutChord>
         Key = key;
         Modifiers = modifiers;
         _characters = characters;
+        _readOnlyCharacters = Array.AsReadOnly(characters);
     }
 
     /// <summary>The matched virtual key for letter or named-key chords, or <see cref="Key.None"/> for typed symbol/digit chords.</summary>
@@ -41,7 +43,7 @@ public sealed class ShortcutChord : IEquatable<ShortcutChord>
     public KeyModifiers Modifiers { get; }
 
     /// <summary>Characters matched by a typed symbol/digit chord (empty for letter and exact chords).</summary>
-    public IReadOnlyList<string> Characters => _characters;
+    public IReadOnlyList<string> Characters => _readOnlyCharacters;
 
     /// <summary>Creates a command-letter chord (<c>Key.A</c>–<c>Key.Z</c>), keeping <c>Shift</c> distinct.</summary>
     public static ShortcutChord Letter(KeyModifiers command, Key letter, bool shift = false)
@@ -75,7 +77,18 @@ public sealed class ShortcutChord : IEquatable<ShortcutChord>
             copy[i] = ch;
         }
 
-        return new ShortcutChord(ChordKind.Typed, Key.None, command & ~KeyModifiers.Shift, copy);
+        Array.Sort(copy, StringComparer.Ordinal);
+        var uniqueCount = 1;
+        for (var i = 1; i < copy.Length; i++)
+        {
+            if (!string.Equals(copy[i], copy[uniqueCount - 1], StringComparison.Ordinal))
+            {
+                copy[uniqueCount++] = copy[i];
+            }
+        }
+
+        var normalized = uniqueCount == copy.Length ? copy : copy[..uniqueCount];
+        return new ShortcutChord(ChordKind.Typed, Key.None, command & ~KeyModifiers.Shift, normalized);
     }
 
     /// <summary>Creates an unmodified named-key chord such as <see cref="Key.Escape"/> or <see cref="Key.F1"/>.</summary>

@@ -300,6 +300,138 @@ public sealed class SingleInstanceLeaseTests : IDisposable
         }
     }
 
+    [Fact]
+    public void Dispose_FromActivationCallbackWithInfiniteTimeout_DoesNotDeadlockAndDeletesEndpoint()
+    {
+        var root = CreateRoot("dispose-in-callback");
+        var endpointPath = Path.Combine(root, "instance.endpoint");
+        using var disposed = new ManualResetEventSlim();
+
+        Assert.True(SingleInstanceLease.TryAcquire(root, out var lease));
+        Assert.True(File.Exists(endpointPath));
+
+        lease!.RegisterActivationHandler(() =>
+        {
+            lease.Dispose(Timeout.InfiniteTimeSpan);
+            disposed.Set();
+        });
+
+        Assert.False(SingleInstanceLease.TryAcquire(root, out var duplicate));
+        Assert.Null(duplicate);
+        Assert.True(disposed.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        Assert.False(File.Exists(endpointPath));
+
+        Assert.True(SingleInstanceLease.TryAcquire(root, out var successor));
+        successor!.Dispose();
+        Assert.False(File.Exists(endpointPath));
+    }
+
+    [Fact]
+    public async Task TryAcquire_AcquiresLeaseWhenExitingOwnerStopsListenerThenDropsLock()
+    {
+        var root = CreateRoot("shutdown-handoff");
+        var endpointPath = Path.Combine(root, "instance.endpoint");
+        var logOutput = new StringWriter();
+        using var sink = new TextWriterLogSink(logOutput);
+        using var logger = new SessionLogger(new SessionLoggerOptions { Sink = sink });
+        using var inCallback = new ManualResetEventSlim();
+        using var allowCallbackFinish = new ManualResetEventSlim();
+
+        Assert.True(SingleInstanceLease.TryAcquire(root, out var owner));
+        var oldPort = int.Parse(File.ReadAllText(endpointPath).Trim(), CultureInfo.InvariantCulture);
+
+        owner!.RegisterActivationHandler(() =>
+        {
+            inCallback.Set();
+            allowCallbackFinish.Wait(TimeSpan.FromSeconds(5));
+        });
+
+        using (var trigger = await ConnectActivationClientAsync(root))
+        {
+            await trigger.GetStream().WriteAsync("activate"u8.ToArray(), TestContext.Current.CancellationToken);
+            Assert.True(inCallback.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        }
+
+        // Start disposing the owner: its listener stops immediately while instance.lock remains held
+        // until the in-flight activation callback drains.
+        var disposeTask = Task.Run(() => owner.Dispose(TimeSpan.FromSeconds(5)), TestContext.Current.CancellationToken);
+        try
+        {
+            var deadline = Stopwatch.GetTimestamp();
+            var listenerStopped = false;
+            while (Stopwatch.GetElapsedTime(deadline) < TimeSpan.FromSeconds(2))
+            {
+                try
+                {
+                    using var probe = new TcpClient();
+                    await probe.ConnectAsync(IPAddress.Loopback, oldPort, TestContext.Current.CancellationToken);
+                }
+                catch (SocketException)
+                {
+                    listenerStopped = true;
+                    break;
+                }
+
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+            }
+
+            Assert.True(listenerStopped);
+
+            // Launch contender while listener is closed and lock is still held; release owner shortly after.
+            var contenderTask = Task.Run(() =>
+            {
+                var acquired = SingleInstanceLease.TryAcquire(
+                    root,
+                    out var next,
+                    logger,
+                    lockUnix: null,
+                    notifyTimeout: TimeSpan.FromSeconds(5));
+                return (acquired, next);
+            }, TestContext.Current.CancellationToken);
+
+            await Task.Delay(80, TestContext.Current.CancellationToken);
+            allowCallbackFinish.Set();
+
+            var (acquired, successor) = await contenderTask;
+            try
+            {
+                Assert.True(acquired);
+                Assert.NotNull(successor);
+                logger.Flush(TimeSpan.FromSeconds(2));
+                Assert.DoesNotContain("instance.notify_timeout", logOutput.ToString(), StringComparison.Ordinal);
+            }
+            finally
+            {
+                successor?.Dispose();
+            }
+        }
+        finally
+        {
+            allowCallbackFinish.Set();
+            await disposeTask;
+        }
+    }
+
+    [Fact]
+    public void SecondaryLease_DoesNotOverwriteOrClearCurrentProcessLease()
+    {
+        var primaryRoot = CreateRoot("primary-current");
+        var secondaryRoot = CreateRoot("secondary-current");
+        using var activated = new ManualResetEventSlim();
+
+        Assert.True(SingleInstanceLease.TryAcquire(primaryRoot, out var primary));
+        using (primary)
+        {
+            Assert.True(SingleInstanceLease.TryAcquire(secondaryRoot, out var secondary));
+            secondary!.Dispose();
+
+            SingleInstanceLease.RegisterOwnerActivationHandler(activated.Set);
+            Assert.False(SingleInstanceLease.TryAcquire(primaryRoot, out var duplicate));
+            Assert.Null(duplicate);
+            Assert.True(activated.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        }
+    }
+
     private static async Task<TcpClient> ConnectActivationClientAsync(string root)
     {
         var port = int.Parse(

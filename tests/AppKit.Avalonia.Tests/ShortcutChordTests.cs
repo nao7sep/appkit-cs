@@ -156,9 +156,18 @@ public sealed class ShortcutChordTests
     {
         var a = ShortcutChord.Typed(KeyModifiers.Control, "/", "?");
         var b = ShortcutChord.Typed(KeyModifiers.Control | KeyModifiers.Shift, "/", "?");
+        var reordered = ShortcutChord.Typed(KeyModifiers.Control, "?", "/");
+        var duplicated = ShortcutChord.Typed(KeyModifiers.Control, "?", "/", "?");
         var c = ShortcutChord.Typed(KeyModifiers.Control, ",");
         Assert.Equal(a, b);
         Assert.Equal(a.GetHashCode(), b.GetHashCode());
+        Assert.Equal(a, reordered);
+        Assert.Equal(a.GetHashCode(), reordered.GetHashCode());
+        Assert.Equal(a, duplicated);
+        Assert.Equal(a.GetHashCode(), duplicated.GetHashCode());
+        Assert.Equal(["/", "?"], duplicated.Characters);
+        Assert.False(a.Characters is string[]);
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)a.Characters)[0] = "x");
         Assert.NotEqual(a, c);
 
         Assert.Equal(

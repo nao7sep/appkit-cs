@@ -441,6 +441,44 @@ public sealed class ControlsAndLocalizationTests
         }
     }
 
+    [AvaloniaFact]
+    public void Tablist_KeepTabStop_FallsBackToFirstSelectableTabWhenSelectedTabIsDisabled()
+    {
+        var tab0 = new TabStripItem { Content = "Disabled", IsEnabled = false };
+        var tab1 = new TabStripItem { Content = "General" };
+        var tab2 = new TabStripItem { Content = "Advanced" };
+        var strip = new TabStrip
+        {
+            Items = { tab0, tab1, tab2 },
+            SelectedIndex = 0,
+        };
+        Tablist.Attach(strip);
+
+        var window = new Window { Content = strip };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(tab1, KeyboardNavigation.GetTabOnceActiveElement(strip));
+
+            // Switching to a selectable tab restores it as the tab stop.
+            strip.SelectedIndex = 2;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(tab2, KeyboardNavigation.GetTabOnceActiveElement(strip));
+
+            // Disabling all tabs clears TabOnceActiveElement to null.
+            tab1.IsEnabled = false;
+            tab2.IsEnabled = false;
+            strip.SelectedIndex = 0;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(KeyboardNavigation.GetTabOnceActiveElement(strip));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private sealed class InlineCommand(Action run, bool canExecute = true) : System.Windows.Input.ICommand
     {
         private bool _canExecute = canExecute;
