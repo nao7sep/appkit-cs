@@ -101,10 +101,28 @@ public partial class ResultBanner : UserControl
     /// <summary>Raised when the user clicks the banner's dismiss button.</summary>
     public event EventHandler? Dismissed;
 
+    private ICommand? _subscribedCommand;
+    private bool _attached;
+
     public ResultBanner()
     {
         InitializeComponent();
         SyncState();
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _attached = true;
+        SubscribeCommand(DismissCommand);
+        SyncDismissEnabled();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        _attached = false;
+        SubscribeCommand(null);
+        base.OnDetachedFromVisualTree(e);
     }
 
     /// <summary>Shows the banner with the specified message and severity.</summary>
@@ -120,6 +138,16 @@ public partial class ResultBanner : UserControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == DismissCommandProperty)
+        {
+            if (_attached)
+            {
+                SubscribeCommand(DismissCommand);
+            }
+            SyncDismissEnabled();
+            return;
+        }
+
         if (change.Property == MessageProperty ||
             change.Property == SeverityProperty ||
             change.Property == DismissLabelProperty ||
@@ -132,14 +160,42 @@ public partial class ResultBanner : UserControl
         }
     }
 
+    private void SubscribeCommand(ICommand? command)
+    {
+        if (ReferenceEquals(_subscribedCommand, command))
+        {
+            return;
+        }
+
+        if (_subscribedCommand is not null)
+        {
+            _subscribedCommand.CanExecuteChanged -= OnCommandCanExecuteChanged;
+        }
+
+        _subscribedCommand = command;
+        if (_subscribedCommand is not null)
+        {
+            _subscribedCommand.CanExecuteChanged += OnCommandCanExecuteChanged;
+        }
+    }
+
+    private void OnCommandCanExecuteChanged(object? sender, EventArgs e) => SyncDismissEnabled();
+
+    private void SyncDismissEnabled()
+    {
+        CloseButton.IsEnabled = DismissCommand is null || DismissCommand.CanExecute(null);
+    }
+
     private void OnCloseClicked(object? sender, RoutedEventArgs e)
     {
         if (DismissCommand is { } command)
         {
-            if (command.CanExecute(null))
+            if (!command.CanExecute(null))
             {
-                command.Execute(null);
+                return;
             }
+
+            command.Execute(null);
         }
         else
         {
@@ -158,6 +214,7 @@ public partial class ResultBanner : UserControl
         CountLabel.IsVisible = hasCount;
         CountLabel.Text = CountText ?? string.Empty;
         CloseButton.IsVisible = IsDismissible;
+        SyncDismissEnabled();
 
         var dismissText = string.IsNullOrWhiteSpace(DismissLabel) ? "Dismiss" : DismissLabel;
         AutomationProperties.SetName(CloseButton, dismissText);
@@ -171,9 +228,10 @@ public partial class ResultBanner : UserControl
         var liveSetting = LiveSetting ?? (Severity == ResultBannerSeverity.Error
             ? AutomationLiveSetting.Assertive
             : AutomationLiveSetting.Polite);
-        AutomationProperties.SetName(this, Message ?? string.Empty);
-        AutomationProperties.SetLiveSetting(this, liveSetting);
+        // Keep a single leaf live region on MessageText (TextBlockAutomationPeer emits UIA
+        // LiveRegionChanged); BannerBorder holds only the accessible region name.
         AutomationProperties.SetName(BannerBorder, Message ?? string.Empty);
-        AutomationProperties.SetLiveSetting(BannerBorder, liveSetting);
+        AutomationProperties.SetLiveSetting(BannerBorder, AutomationLiveSetting.Off);
+        AutomationProperties.SetLiveSetting(MessageText, liveSetting);
     }
 }

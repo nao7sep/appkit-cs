@@ -18,7 +18,9 @@ public sealed class ControlsAndLocalizationTests
     {
         var banner = new ResultBanner();
         var border = banner.FindControl<Border>("BannerBorder");
+        var messageText = banner.FindControl<TextBlock>("MessageText");
         Assert.NotNull(border);
+        Assert.NotNull(messageText);
         Assert.False(banner.IsVisible);
         Assert.Equal(string.Empty, AutomationProperties.GetName(border!));
 
@@ -26,7 +28,9 @@ public sealed class ControlsAndLocalizationTests
         Assert.True(banner.IsVisible);
         Assert.Equal("Could not open folder", banner.Message);
         Assert.Equal("Could not open folder", AutomationProperties.GetName(border));
-        Assert.Equal(AutomationLiveSetting.Assertive, AutomationProperties.GetLiveSetting(border));
+        Assert.Equal(AutomationLiveSetting.Assertive, AutomationProperties.GetLiveSetting(messageText!));
+        Assert.Equal(AutomationLiveSetting.Off, AutomationProperties.GetLiveSetting(border));
+        Assert.Equal(AutomationLiveSetting.Off, AutomationProperties.GetLiveSetting(banner));
 
         var dismissed = false;
         banner.Dismissed += (_, _) => dismissed = true;
@@ -44,7 +48,7 @@ public sealed class ControlsAndLocalizationTests
         banner.Show("Could not open folder", ResultBannerSeverity.Warning);
         Assert.True(banner.IsVisible);
         Assert.Equal("Could not open folder", banner.Message);
-        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(border));
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(messageText));
     }
 
     [AvaloniaFact]
@@ -248,28 +252,53 @@ public sealed class ControlsAndLocalizationTests
     }
 
     [AvaloniaFact]
-    public void ResultBanner_BarVariant_ShowsCountText_AndExecutesDismissCommand()
+    public void ResultBanner_BarVariant_ShowsCountText_AndRespectsDismissCommandCanExecute()
     {
         var commandRuns = 0;
+        var dismissedRuns = 0;
+        var command = new InlineCommand(() => commandRuns++, canExecute: false);
         var banner = new ResultBanner
         {
             IsBar = true,
             CountText = "+2 more",
-            DismissCommand = new InlineCommand(() => commandRuns++),
+            DismissCommand = command,
         };
+        banner.Dismissed += (_, _) => dismissedRuns++;
         banner.Show("Disk full", ResultBannerSeverity.Error);
 
-        var border = banner.FindControl<Border>("BannerBorder")!;
-        var count = banner.FindControl<TextBlock>("CountLabel")!;
-        var close = banner.FindControl<Button>("CloseButton")!;
-        Assert.Contains("bar", border.Classes);
-        Assert.True(count.IsVisible);
-        Assert.Equal("+2 more", count.Text);
-        Assert.Equal("Disk full", AutomationProperties.GetName(banner));
-        Assert.Equal(AutomationLiveSetting.Assertive, AutomationProperties.GetLiveSetting(banner));
+        var window = new Window { Content = banner };
+        window.Show();
+        try
+        {
+            var border = banner.FindControl<Border>("BannerBorder")!;
+            var messageText = banner.FindControl<TextBlock>("MessageText")!;
+            var count = banner.FindControl<TextBlock>("CountLabel")!;
+            var close = banner.FindControl<Button>("CloseButton")!;
+            Assert.Contains("bar", border.Classes);
+            Assert.True(count.IsVisible);
+            Assert.Equal("+2 more", count.Text);
+            Assert.Equal("Disk full", AutomationProperties.GetName(border));
+            Assert.Equal(AutomationLiveSetting.Assertive, AutomationProperties.GetLiveSetting(messageText));
+            Assert.Equal(AutomationLiveSetting.Off, AutomationProperties.GetLiveSetting(banner));
+            Assert.Equal(AutomationLiveSetting.Off, AutomationProperties.GetLiveSetting(border));
 
-        close.RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        Assert.Equal(1, commandRuns);
+            // While CanExecute is false, CloseButton is disabled and neither command nor Dismissed runs.
+            Assert.False(close.IsEnabled);
+            close.RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(0, commandRuns);
+            Assert.Equal(0, dismissedRuns);
+
+            // When CanExecute flips to true, CloseButton re-enables and clicking executes both.
+            command.SetCanExecute(true);
+            Assert.True(close.IsEnabled);
+            close.RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(1, commandRuns);
+            Assert.Equal(1, dismissedRuns);
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     [AvaloniaFact]
@@ -300,11 +329,18 @@ public sealed class ControlsAndLocalizationTests
         Assert.NotEqual(lightBrush.Color, darkBrush.Color);
     }
 
-    private sealed class InlineCommand(Action run) : System.Windows.Input.ICommand
+    private sealed class InlineCommand(Action run, bool canExecute = true) : System.Windows.Input.ICommand
     {
-        public event EventHandler? CanExecuteChanged { add { } remove { } }
-        public bool CanExecute(object? parameter) => true;
+        private bool _canExecute = canExecute;
+        public event EventHandler? CanExecuteChanged;
+        public bool CanExecute(object? parameter) => _canExecute;
         public void Execute(object? parameter) => run();
+
+        public void SetCanExecute(bool value)
+        {
+            _canExecute = value;
+            CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     private sealed class BannerHostViewModel : INotifyPropertyChanged
