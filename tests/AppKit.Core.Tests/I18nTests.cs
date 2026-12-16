@@ -111,6 +111,11 @@ public sealed class I18nTests
         var failed = Message.Of("greeting", ("name", "Bob")) with { ErrorDetail = "EACCES" };
         Assert.Equal("Привет, Bob! — EACCES", translator.Of(failed));
 
+        // When neither active nor English catalogue defines failure.withDetail, fall back cleanly.
+        var minimalEn = Catalogue.Parse("en", """{"greeting":"Hello, {name}!"}""");
+        var minimalTranslator = new Translator("en", minimalEn, minimalEn, CultureInfo.GetCultureInfo("en-US"));
+        Assert.Equal("Hello, Bob! (EACCES)", minimalTranslator.Of(failed));
+
         var instant = new DateTimeOffset(2026, 12, 9, 6, 15, 41, 123, TimeSpan.Zero);
         var enTranslator = new Translator("en", en, en, CultureInfo.GetCultureInfo("en-US"));
         var withMin = enTranslator.DateAndMinute(instant, TimeZoneInfo.Utc);

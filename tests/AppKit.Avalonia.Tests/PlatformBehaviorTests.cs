@@ -83,14 +83,24 @@ public sealed class PlatformBehaviorTests
         Assert.Equal("Window", sections[2].Title);
         Assert.Contains(sections[2].Items, item => item?.Action == "performClose:");
 
-        var ja = Catalogue.Parse("ja", """{"nativeMenu.edit":"編集","nativeMenu.window":"ウインドウ","nativeMenu.closeWindow":"ウインドウを閉じる"}""");
+        var ja = Catalogue.Parse("ja", """{"nativeMenu.about":"{app} について","nativeMenu.edit":"編集","nativeMenu.window":"ウインドウ","nativeMenu.closeWindow":"ウインドウを閉じる"}""");
         Localizer.Configure(tag => tag == "ja" ? ja : Catalogue.Empty(tag));
-        using (Localizer.Speaking("ja"))
+        try
         {
-            var jaSections = MacMenuBar.BuildLayout(options, includeEditKeys: true);
-            Assert.Equal("編集", jaSections[1].Title);
-            Assert.Equal("ウインドウ", jaSections[2].Title);
-            Assert.Contains(jaSections[2].Items, item => item?.Title == "ウインドウを閉じる");
+            using (Localizer.Speaking("ja"))
+            {
+                var jaSections = MacMenuBar.BuildLayout(options, includeEditKeys: true);
+                Assert.Contains(jaSections[0].Items, item => item?.Title == "DemoApp について");
+                Assert.Equal("編集", jaSections[1].Title);
+                Assert.Equal("ウインドウ", jaSections[2].Title);
+                Assert.Contains(jaSections[2].Items, item => item?.Title == "ウインドウを閉じる");
+            }
+        }
+        finally
+        {
+            Catalogue.Reset();
+            Localizer.Configure(Catalogue.Empty);
+            Localizer.Use("en", ["en-US"]);
         }
 
         var box = new TextBox { Text = "hello" };

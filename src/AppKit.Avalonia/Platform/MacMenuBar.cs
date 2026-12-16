@@ -112,7 +112,7 @@ public static class MacMenuBar
 
         if (options.ShowAbout is not null)
         {
-            appItems.Add(new MenuItemSpec(MenuText("nativeMenu.about", $"About {options.AppName}"), "showAbout:", TargetsApp: true));
+            appItems.Add(new MenuItemSpec(MenuText("nativeMenu.about", $"About {options.AppName}", ("app", options.AppName)), "showAbout:", TargetsApp: true));
             appItems.Add(null);
         }
 
@@ -124,11 +124,11 @@ public static class MacMenuBar
 
         appItems.Add(new MenuItemSpec(MenuText("nativeMenu.services", "Services"), null, IsServicesSubmenu: true));
         appItems.Add(null);
-        appItems.Add(new MenuItemSpec(MenuText("nativeMenu.hide", $"Hide {options.AppName}"), "hide:", "h", Modifiers.Command));
+        appItems.Add(new MenuItemSpec(MenuText("nativeMenu.hide", $"Hide {options.AppName}", ("app", options.AppName)), "hide:", "h", Modifiers.Command));
         appItems.Add(new MenuItemSpec(MenuText("nativeMenu.hideOthers", "Hide Others"), "hideOtherApplications:", "h", Modifiers.Command | Modifiers.Option));
         appItems.Add(new MenuItemSpec(MenuText("nativeMenu.showAll", "Show All"), "unhideAllApplications:"));
         appItems.Add(null);
-        appItems.Add(new MenuItemSpec(MenuText("nativeMenu.quit", $"Quit {options.AppName}"), "quit:", "q", Modifiers.Command, TargetsApp: true));
+        appItems.Add(new MenuItemSpec(MenuText("nativeMenu.quit", $"Quit {options.AppName}", ("app", options.AppName)), "quit:", "q", Modifiers.Command, TargetsApp: true));
 
         var editItems = new List<MenuItemSpec?>
         {
@@ -161,9 +161,9 @@ public static class MacMenuBar
         ];
     }
 
-    private static string MenuText(string key, string fallback)
+    private static string MenuText(string key, string fallback, params MessageValue[] values)
     {
-        var translated = Localizer.T(key);
+        var translated = Localizer.T(key, values);
         return string.Equals(translated, key, StringComparison.Ordinal) ? fallback : translated;
     }
 

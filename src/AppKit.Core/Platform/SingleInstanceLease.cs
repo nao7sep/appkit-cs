@@ -416,9 +416,22 @@ public sealed class SingleInstanceLease : IDisposable
             {
                 // Client disconnected before completing the frame.
             }
+            catch (SocketException ex) when (ex.SocketErrorCode is SocketError.ConnectionAborted or SocketError.ConnectionReset or SocketError.Interrupted)
+            {
+                // Transient per-connection error; keep accepting legitimate launches.
+            }
             catch (SocketException ex)
             {
                 _logger?.Warn("instance.listener_stopped", "Activation listener stopped after socket error.", error: ex);
+                try
+                {
+                    _listener.Stop();
+                }
+                catch
+                {
+                    // Best-effort listener shutdown so future launches do not connect to an abandoned backlog.
+                }
+
                 return;
             }
         }

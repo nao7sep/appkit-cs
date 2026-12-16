@@ -54,7 +54,12 @@ public sealed class Translator
             return summary;
         }
 
-        return T(ErrorDetailKey, ("summary", summary), ("detail", message.ErrorDetail));
+        if (_catalogue.TryGet(ErrorDetailKey, out _) || _english.TryGet(ErrorDetailKey, out _))
+        {
+            return T(ErrorDetailKey, ("summary", summary), ("detail", message.ErrorDetail));
+        }
+
+        return $"{summary} ({message.ErrorDetail})";
     }
 
     /// <summary>Formats an instant in <paramref name="zone"/> with locale short date and short time (date + minute).</summary>

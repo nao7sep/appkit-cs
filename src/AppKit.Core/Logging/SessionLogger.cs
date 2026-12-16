@@ -267,26 +267,33 @@ public sealed class SessionLogger : IAppLogger, IDisposable
         }
         catch (Exception ex)
         {
-            var fallback = new JsonObject
+            try
             {
-                ["time"] = UtcTimestamps.IsoMillis(timestamp),
-                ["level"] = "warn",
-                ["event"] = "log.serialize_failed",
-                ["message"] = "Log entry data could not be serialized",
-                ["data"] = new JsonObject
+                var fallback = new JsonObject
                 {
-                    ["originalEvent"] = eventName,
-                    ["originalMessage"] = CredentialMask.Apply(message),
-                    ["serializationError"] = CredentialMask.Apply(ex.Message),
-                },
-            };
+                    ["time"] = UtcTimestamps.IsoMillis(timestamp),
+                    ["level"] = "warn",
+                    ["event"] = "log.serialize_failed",
+                    ["message"] = "Log entry data could not be serialized",
+                    ["data"] = new JsonObject
+                    {
+                        ["originalEvent"] = eventName,
+                        ["originalMessage"] = CredentialMask.Apply(message),
+                        ["serializationError"] = CredentialMask.Apply(ex.Message),
+                    },
+                };
 
-            if (error is not null)
-            {
-                fallback["error"] = ErrorDiagnostic.ToJsonObject(error);
+                if (error is not null)
+                {
+                    fallback["error"] = ErrorDiagnostic.ToJsonObject(error);
+                }
+
+                return fallback.ToJsonString(s_lineOptions);
             }
-
-            return fallback.ToJsonString(s_lineOptions);
+            catch
+            {
+                return $"{{\"time\":\"{UtcTimestamps.IsoMillis(timestamp)}\",\"level\":\"warn\",\"event\":\"log.serialize_failed\",\"message\":\"Log entry could not be serialized\"}}";
+            }
         }
     }
 

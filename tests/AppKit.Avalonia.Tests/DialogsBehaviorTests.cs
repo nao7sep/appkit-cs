@@ -313,6 +313,10 @@ public sealed class DialogsBehaviorTests
             {
                 dialog.CloseUnanswered();
             }
+
+            Catalogue.Reset();
+            Localizer.Configure(Catalogue.Empty);
+            Localizer.Use("en", ["en-US"]);
         }
 
         Assert.Equal(2, timerDisposeCount);

@@ -203,6 +203,27 @@ public sealed class SessionLoggerTests : IDisposable
         Assert.Equal("log.serialize_failed", doc.RootElement.GetProperty("event").GetString());
     }
 
+    [Fact]
+    public void SessionLogger_ContainsThrowingExceptionMessageWithoutThrowing()
+    {
+        var output = new StringWriter();
+        using var sink = new TextWriterLogSink(output);
+        using var logger = new SessionLogger(new SessionLoggerOptions { Sink = sink });
+
+        logger.Error("fault.test", "Operation failed", error: new ThrowingMessageException());
+        logger.Close(TimeSpan.FromSeconds(2));
+
+        var line = output.ToString().Trim();
+        using var doc = JsonDocument.Parse(line);
+        Assert.Equal("warn", doc.RootElement.GetProperty("level").GetString());
+        Assert.Equal("log.serialize_failed", doc.RootElement.GetProperty("event").GetString());
+    }
+
+    private sealed class ThrowingMessageException : Exception
+    {
+        public override string Message => throw new InvalidOperationException("broken exception message");
+    }
+
     private sealed class CyclicNode
     {
         public CyclicNode? Self { get; set; }
