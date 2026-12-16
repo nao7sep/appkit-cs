@@ -144,11 +144,18 @@ public sealed class SessionLoggerTests : IDisposable
         });
 
         logger.DrainHeld(hold);
-        logger.ImportRawLines(["""{"time":"2026-12-09T07:00:01.000Z","level":"info","event":"child.apply","message":"api_key=xyz"}"""]);
+        logger.ImportRawLines([
+            """{"time":"2026-12-09T07:00:01.000Z","level":"info","event":"child.apply","message":"api_key=xyz"}""",
+            """{"time":"2026-12-09T07:00:02.000Z","level":"info","event":"child.path","data":{"path":"C:\\tmp\\cookie=sample.txt","note":"authorization: Bearer secret-123"}}""",
+        ]);
         logger.Close(TimeSpan.FromSeconds(2));
 
         var lines = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(2, lines.Length);
+        Assert.Equal(3, lines.Length);
+        using var importedPathDoc = JsonDocument.Parse(lines[2]);
+        Assert.Equal("child.path", importedPathDoc.RootElement.GetProperty("event").GetString());
+        Assert.DoesNotContain("sample.txt", importedPathDoc.RootElement.GetProperty("data").GetProperty("path").GetString());
+        Assert.DoesNotContain("secret-123", importedPathDoc.RootElement.GetProperty("data").GetProperty("note").GetString());
         Assert.Contains("storage.permissions", lines[0]);
         Assert.Contains("api_key=[REDACTED]", lines[1]);
     }

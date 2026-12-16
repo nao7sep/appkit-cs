@@ -168,8 +168,26 @@ public sealed class SessionLogger : IAppLogger, IDisposable
 
             var cleaned = raw.Replace("\r", string.Empty, StringComparison.Ordinal)
                 .Replace("\n", string.Empty, StringComparison.Ordinal);
-            WriteSynchronized(CredentialMask.Apply(cleaned));
+            WriteSynchronized(RedactRawLine(cleaned));
         }
+    }
+
+    private static string RedactRawLine(string line)
+    {
+        try
+        {
+            var parsed = JsonNode.Parse(line);
+            if (parsed is not null)
+            {
+                return (CredentialMask.Apply(parsed) ?? parsed).ToJsonString(s_lineOptions);
+            }
+        }
+        catch (JsonException)
+        {
+            // Fall back to text masking only for non-JSON lines.
+        }
+
+        return CredentialMask.Apply(line);
     }
 
     /// <summary>Drains pending startup-held entries into this logger in their original order.</summary>
