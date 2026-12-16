@@ -219,4 +219,10 @@
     <Setter Property="Foreground" Value="{DynamicResource AppKitSecondaryTextBrush}" />
   </Style>
 
+  <!-- Desktop-density ListBoxItem spacing (tightens FluentTheme's touch-oriented 12,9,12,12 padding to ~30px rows matching Mantine/Qt). -->
+  <Style Selector="ListBoxItem">
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="MinHeight" Value="28" />
+  </Style>
+
 </Styles>
