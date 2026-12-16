@@ -43,6 +43,9 @@ public partial class ResultBanner : UserControl
     public static readonly StyledProperty<ICommand?> DismissCommandProperty =
         AvaloniaProperty.Register<ResultBanner, ICommand?>(nameof(DismissCommand));
 
+    public static readonly StyledProperty<AutomationLiveSetting?> LiveSettingProperty =
+        AvaloniaProperty.Register<ResultBanner, AutomationLiveSetting?>(nameof(LiveSetting));
+
     public string? Message
     {
         get => GetValue(MessageProperty);
@@ -88,6 +91,13 @@ public partial class ResultBanner : UserControl
         set => SetValue(DismissCommandProperty, value);
     }
 
+    /// <summary>Optional explicit assistive-technology live setting; null derives from <see cref="Severity"/>.</summary>
+    public AutomationLiveSetting? LiveSetting
+    {
+        get => GetValue(LiveSettingProperty);
+        set => SetValue(LiveSettingProperty, value);
+    }
+
     /// <summary>Raised when the user clicks the banner's dismiss button.</summary>
     public event EventHandler? Dismissed;
 
@@ -115,7 +125,8 @@ public partial class ResultBanner : UserControl
             change.Property == DismissLabelProperty ||
             change.Property == IsDismissibleProperty ||
             change.Property == CountTextProperty ||
-            change.Property == IsBarProperty)
+            change.Property == IsBarProperty ||
+            change.Property == LiveSettingProperty)
         {
             SyncState();
         }
@@ -157,9 +168,9 @@ public partial class ResultBanner : UserControl
         BannerBorder.Classes.Set("warning", Severity == ResultBannerSeverity.Warning);
         BannerBorder.Classes.Set("info", Severity == ResultBannerSeverity.Info);
 
-        var liveSetting = Severity == ResultBannerSeverity.Error
+        var liveSetting = LiveSetting ?? (Severity == ResultBannerSeverity.Error
             ? AutomationLiveSetting.Assertive
-            : AutomationLiveSetting.Polite;
+            : AutomationLiveSetting.Polite);
         AutomationProperties.SetName(this, Message ?? string.Empty);
         AutomationProperties.SetLiveSetting(this, liveSetting);
         AutomationProperties.SetName(BannerBorder, Message ?? string.Empty);
