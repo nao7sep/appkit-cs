@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-Shared .NET and Avalonia foundation for desktop and CLI apps. Keeps headless core logic free of UI dependencies.
+Shared .NET and Avalonia foundation for desktop and CLI apps. It keeps headless core logic free of UI dependencies.
 
 > **Internal shared foundation:** This repository is Yoshinao Inoguchi's personal internal shared .NET 10 / Avalonia foundation for his own desktop and CLI applications, published openly under the MIT License for transparency and reproducible builds rather than as a general-purpose third-party framework. It carries no backwards-compatibility promise, stability guarantee across updates, or external feature roadmap—changes are made directly on `main` alongside the consuming applications.
 
