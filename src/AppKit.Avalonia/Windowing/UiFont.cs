@@ -1,5 +1,3 @@
-using System.Globalization;
-using AppKit.Core.I18n;
 using Avalonia.Media;
 
 namespace AppKit.Avalonia.Windowing;
@@ -35,40 +33,9 @@ public static class UiFont
         }
     }
 
-    /// <summary>
-    /// Returns the bundled Inter URI with locale-appropriate OS CJK fallback families appended for
-    /// <c>ja</c>, <c>zh-Hans</c>, and <c>ko</c> so cross-locale runs avoid wrong-script Han glyphs.
-    /// Non-CJK locales return <see cref="BundledUiFontUri"/> unchanged.
-    /// </summary>
-    public static string DefaultUiFontStack(CultureInfo? culture = null)
-    {
-        var effective = culture ?? CultureInfo.CurrentUICulture;
-        var fallbacks = CjkFallbackFamilies(
-            Languages.MatchOne(effective.Name),
-            OperatingSystem.IsWindows(),
-            OperatingSystem.IsMacOS());
-
-        return fallbacks.Count == 0
-            ? BundledUiFontUri
-            : $"{BundledUiFontUri}, {string.Join(", ", fallbacks)}";
-    }
-
-    /// <summary>
-    /// Returns the first installed family from <paramref name="value"/>, or the default bundled Inter
-    /// font stack for <see cref="CultureInfo.CurrentUICulture"/>.
-    /// </summary>
+    /// <summary>Returns the first installed family from <paramref name="value"/>, or the bundled Inter font.</summary>
     public static FontFamily Resolve(string? value) =>
-        Resolve(value, culture: null);
-
-    /// <summary>
-    /// Returns the first installed family from <paramref name="value"/>, or the default bundled Inter
-    /// font stack for <paramref name="culture"/> (defaults to <see cref="CultureInfo.CurrentUICulture"/>).
-    /// </summary>
-    public static FontFamily Resolve(string? value, CultureInfo? culture)
-    {
-        var defaultFamily = new FontFamily(DefaultUiFontStack(culture));
-        return FindFirst(value, defaultFamily)?.Family ?? defaultFamily;
-    }
+        FindFirst(value)?.Family ?? new FontFamily(BundledUiFontUri);
 
     /// <summary>
     /// Returns the first installed family from <paramref name="value"/>, falling back to
@@ -82,45 +49,14 @@ public static class UiFont
     public static bool FallsBack(string? value) =>
         ParseFamilies(value).Any() && FindFirst(value) is null;
 
-    internal static IReadOnlyList<string> CjkFallbackFamilies(
-        string? localeTag,
-        bool isWindows,
-        bool isMacOS)
-    {
-        if (isWindows)
-        {
-            return localeTag switch
-            {
-                "ja" => ["Yu Gothic UI", "Meiryo UI", "Meiryo"],
-                "zh-Hans" => ["Microsoft YaHei UI", "Microsoft YaHei"],
-                "ko" => ["Malgun Gothic"],
-                _ => [],
-            };
-        }
-
-        if (isMacOS)
-        {
-            return localeTag switch
-            {
-                "ja" => ["Hiragino Sans"],
-                "zh-Hans" => ["PingFang SC"],
-                "ko" => ["Apple SD Gothic Neo"],
-                _ => [],
-            };
-        }
-
-        return [];
-    }
-
-    private static (FontFamily Family, string Name)? FindFirst(string? value, FontFamily? interFamily = null)
+    private static (FontFamily Family, string Name)? FindFirst(string? value)
     {
         foreach (var name in ParseFamilies(value))
         {
-            // "Inter" always routes to Avalonia.Fonts.Inter so bold/semibold weights match
-            // (carrying locale CJK fallbacks when resolving the UI font stack).
+            // "Inter" always routes to Avalonia.Fonts.Inter so bold/semibold weights match.
             if (string.Equals(name, DefaultUiFontName, StringComparison.OrdinalIgnoreCase))
             {
-                return (interFamily ?? new FontFamily(BundledUiFontUri), DefaultUiFontName);
+                return (new FontFamily(BundledUiFontUri), DefaultUiFontName);
             }
 
             if (FindInstalled(name) is { } installed)
