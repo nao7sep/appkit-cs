@@ -1,4 +1,5 @@
 using System.Globalization;
+using AppKit.Avalonia.Controls;
 using AppKit.Avalonia.Windowing;
 using Avalonia;
 using Avalonia.Controls;
@@ -271,6 +272,34 @@ public sealed class WindowMetricsAndThemeTests
                 .FirstOrDefault(b => b.Name == "NormalRectangle");
             Assert.NotNull(checkBorder);
             Assert.Equal(new CornerRadius(4), checkBorder!.CornerRadius);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void SettingsLayout_AppliesSharedTightRhythmAndZeroSpacingForCheckBoxHints()
+    {
+        var checkBox = new CheckBox { Content = "Back up" };
+        var textBox = new TextBox();
+        var checkPair = SettingsLayout.ControlWithHint(checkBox, SettingsLayout.Hint("hint.a"));
+        var textPair = SettingsLayout.ControlWithHint(textBox, SettingsLayout.Hint("hint.b"));
+        var group = SettingsLayout.CheckboxGroup(checkPair);
+        var section = SettingsLayout.Section("section.title", group);
+        var body = SettingsLayout.Body(section);
+
+        var window = new Window { Width = 400, Height = 300, Content = body };
+        window.Show();
+        try
+        {
+            window.UpdateLayout();
+            Assert.Equal(16, body.Spacing);
+            Assert.Equal(4, section.Spacing);
+            Assert.Equal(2, group.Spacing);
+            Assert.Equal(0, checkPair.Spacing);
+            Assert.Equal(SettingsLayout.FieldHintSpacing, textPair.Spacing);
         }
         finally
         {

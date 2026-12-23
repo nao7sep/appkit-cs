@@ -195,15 +195,16 @@
     <Setter Property="BorderBrush" Value="{DynamicResource AppKitInfoBrush}" />
   </Style>
 
-  <!-- Shared settings form rhythm and typography across Avalonia apps. -->
+  <!-- Shared settings form rhythm and typography across Avalonia apps.
+       CheckBox template height is 32px (~6px above/below the 20px box), so 2px spacing yields ~8px visual separation. -->
   <Style Selector="StackPanel.appkit-settings-body">
-    <Setter Property="Spacing" Value="20" />
+    <Setter Property="Spacing" Value="16" />
   </Style>
   <Style Selector="StackPanel.appkit-settings-section">
-    <Setter Property="Spacing" Value="8" />
+    <Setter Property="Spacing" Value="4" />
   </Style>
   <Style Selector="StackPanel.appkit-checkbox-group">
-    <Setter Property="Spacing" Value="10" />
+    <Setter Property="Spacing" Value="2" />
   </Style>
   <Style Selector="TextBlock.appkit-section-heading">
     <Setter Property="FontWeight" Value="SemiBold" />

@@ -49,10 +49,13 @@ public static class SettingsLayout
         return group;
     }
 
-    /// <summary>Tight pair (<c>Spacing = 4</c>) binding a checkbox or control closely to its own hint.</summary>
+    /// <summary>
+    /// Tight pair binding a control closely to its own hint (<c>Spacing = 0</c> for <see cref="CheckBox"/>
+    /// because FluentTheme's 32px template already carries ~6px bottom padding; <c>4</c> otherwise).
+    /// </summary>
     public static StackPanel ControlWithHint(Control control, Control hint)
     {
-        var pair = new StackPanel { Spacing = FieldHintSpacing };
+        var pair = new StackPanel { Spacing = control is CheckBox ? 0 : FieldHintSpacing };
         pair.Children.Add(control);
         pair.Children.Add(hint);
         return pair;
