@@ -142,7 +142,7 @@ public static class OsJunk
             return false;
         }
 
-        return IsTrashOrSnapshotNormalized(name.Normalize(NormalizationForm.FormC));
+        return IsTrashOrSnapshotNormalized(NormalizeSafe(name));
     }
 
     /// <summary>
@@ -161,7 +161,7 @@ public static class OsJunk
             return false;
         }
 
-        var normalized = name.Normalize(NormalizationForm.FormC);
+        var normalized = NormalizeSafe(name);
 
         if (s_sharedNames.Contains(normalized))
         {
@@ -202,7 +202,7 @@ public static class OsJunk
             return false;
         }
 
-        var normalized = name.Normalize(NormalizationForm.FormC);
+        var normalized = NormalizeSafe(name);
         var dotIndex = normalized.LastIndexOf('.');
         // Require a non-empty stem so bare dot-directories such as ".bundle" are not treated as packages.
         if (dotIndex <= 0)
@@ -211,6 +211,19 @@ public static class OsJunk
         }
 
         return s_macOsPackageExtensions.Contains(normalized[dotIndex..]);
+    }
+
+    private static string NormalizeSafe(string name)
+    {
+        try
+        {
+            return name.Normalize(NormalizationForm.FormC);
+        }
+        catch (ArgumentException)
+        {
+            // NTFS file names can hold unpaired UTF-16 surrogates; match them verbatim rather than throwing.
+            return name;
+        }
     }
 
     private static bool IsTrashOrSnapshotNormalized(string normalized) =>

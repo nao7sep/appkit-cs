@@ -260,4 +260,17 @@ public sealed class OsJunkTests
     {
         Assert.False(OsJunk.IsMacOsPackageDirectory(name));
     }
+
+    [Fact]
+    public void Helpers_HandleUnpairedUtf16SurrogatesWithoutThrowing()
+    {
+        var unpaired = "bad\uD800name";
+        Assert.False(OsJunk.IsJunkName(unpaired, isDirectory: false));
+        Assert.False(OsJunk.IsJunkName(unpaired, isDirectory: true));
+        Assert.False(OsJunk.IsTrashOrSnapshotDirectory(unpaired));
+        Assert.False(OsJunk.IsMacOsPackageDirectory(unpaired));
+        Assert.True(OsJunk.IsJunkName("._" + unpaired, isDirectory: false));
+        Assert.True(OsJunk.TryGetAppleDoubleSiblingName("._" + unpaired, out var sibling));
+        Assert.Equal(unpaired, sibling);
+    }
 }
