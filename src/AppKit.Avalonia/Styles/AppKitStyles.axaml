@@ -25,6 +25,10 @@
       <StreamGeometry x:Key="IconUnlock">M 6,11 H 18 A 2,2 0 0 1 20,13 V 20 A 2,2 0 0 1 18,22 H 6 A 2,2 0 0 1 4,20 V 13 A 2,2 0 0 1 6,11 Z M 7,11 V 7 A 5,5 0 0 1 16.9,6</StreamGeometry>
       <StreamGeometry x:Key="IconFile">M 14,2 H 6 A 2,2 0 0 0 4,4 V 20 A 2,2 0 0 0 6,22 H 18 A 2,2 0 0 0 20,20 V 8 Z M 14,2 V 8 H 20</StreamGeometry>
 
+      <!-- Modern rounded control corners on top of FluentTheme (6px fields/buttons, 8px overlays; CheckBox keeps crisp 4px below). -->
+      <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+      <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
+
       <!-- Keep text placeholders at full opacity using theme-scoped AA foreground brushes (Avalonia 12 defaults to 0.5). -->
       <x:Double x:Key="TextControlPlaceholderOpacity">1</x:Double>
 
@@ -216,6 +220,11 @@
   <Style Selector="ListBoxItem">
     <Setter Property="Padding" Value="10,6" />
     <Setter Property="MinHeight" Value="28" />
+  </Style>
+
+  <!-- Keep 20x20 CheckBox boxes crisp rather than inheriting ControlCornerRadius (6px). -->
+  <Style Selector="CheckBox">
+    <Setter Property="CornerRadius" Value="4" />
   </Style>
 
 </Styles>

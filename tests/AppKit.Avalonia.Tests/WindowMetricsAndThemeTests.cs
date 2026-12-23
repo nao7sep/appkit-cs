@@ -1,10 +1,14 @@
+using System.Globalization;
 using AppKit.Avalonia.Windowing;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Xunit;
 
 namespace AppKit.Avalonia.Tests;
@@ -135,11 +139,142 @@ public sealed class WindowMetricsAndThemeTests
     {
         Assert.Equal(["Helvetica Neue", "Inter", "Menlo"], UiFont.ParseFamilies(" 'Helvetica Neue' , \"Inter\", , Menlo ").ToArray());
 
-        var inter = UiFont.Resolve("Inter");
+        var inter = UiFont.Resolve("Inter", CultureInfo.GetCultureInfo("en-US"));
         Assert.Equal(UiFont.BundledUiFontUri, inter.ToString());
 
-        var unknown = UiFont.Resolve("AppKit Definitely Nonexistent Font 12345");
+        var unknown = UiFont.Resolve("AppKit Definitely Nonexistent Font 12345", CultureInfo.GetCultureInfo("en-US"));
         Assert.Equal(UiFont.BundledUiFontUri, unknown.ToString());
         Assert.True(UiFont.FallsBack("AppKit Definitely Nonexistent Font 12345"));
+    }
+
+    [AvaloniaFact]
+    public void UiFont_AppendsLocaleSpecificCjkFallbacksWithoutAffectingNonCjkLocales()
+    {
+        // Pure platform matrix covers Windows, macOS, and Linux regardless of test host OS.
+        Assert.Equal(["Yu Gothic UI", "Meiryo UI", "Meiryo"], UiFont.CjkFallbackFamilies("ja", isWindows: true, isMacOS: false));
+        Assert.Equal(["Microsoft YaHei UI", "Microsoft YaHei"], UiFont.CjkFallbackFamilies("zh-Hans", isWindows: true, isMacOS: false));
+        Assert.Equal(["Malgun Gothic"], UiFont.CjkFallbackFamilies("ko", isWindows: true, isMacOS: false));
+        Assert.Empty(UiFont.CjkFallbackFamilies("en", isWindows: true, isMacOS: false));
+        Assert.Empty(UiFont.CjkFallbackFamilies("ru", isWindows: true, isMacOS: false));
+        Assert.Empty(UiFont.CjkFallbackFamilies(null, isWindows: true, isMacOS: false));
+
+        Assert.Equal(["Hiragino Sans"], UiFont.CjkFallbackFamilies("ja", isWindows: false, isMacOS: true));
+        Assert.Equal(["PingFang SC"], UiFont.CjkFallbackFamilies("zh-Hans", isWindows: false, isMacOS: true));
+        Assert.Equal(["Apple SD Gothic Neo"], UiFont.CjkFallbackFamilies("ko", isWindows: false, isMacOS: true));
+        Assert.Empty(UiFont.CjkFallbackFamilies("en", isWindows: false, isMacOS: true));
+        Assert.Empty(UiFont.CjkFallbackFamilies("ja", isWindows: false, isMacOS: false));
+
+        // Non-CJK locales stay strictly on the bundled Inter URI.
+        foreach (var tag in new[] { "en-US", "ru-RU", "de-DE", "zh-Hant" })
+        {
+            var culture = CultureInfo.GetCultureInfo(tag);
+            Assert.Equal(UiFont.BundledUiFontUri, UiFont.DefaultUiFontStack(culture));
+            Assert.Equal(UiFont.BundledUiFontUri, UiFont.Resolve("", culture).ToString());
+            Assert.Equal(UiFont.BundledUiFontUri, UiFont.Resolve("Inter", culture).ToString());
+        }
+
+        // Single-argument Resolve reads CultureInfo.CurrentUICulture by default.
+        var previousCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ja-JP");
+            var jaStack = UiFont.DefaultUiFontStack();
+            var jaFamily = UiFont.Resolve("");
+            Assert.StartsWith(UiFont.BundledUiFontUri, jaStack);
+            Assert.Equal(jaFamily.ToString(), UiFont.Resolve("Inter").ToString());
+            Assert.Equal(jaFamily.ToString(), UiFont.Resolve("AppKit Definitely Nonexistent Font 12345").ToString());
+            Assert.Equal(jaFamily.Name, new FontFamily(jaStack).Name);
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("zh-CN");
+            var zhStack = UiFont.DefaultUiFontStack();
+            var zhFamily = UiFont.Resolve("");
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ko-KR");
+            var koStack = UiFont.DefaultUiFontStack();
+            var koFamily = UiFont.Resolve("");
+
+            Assert.NotEqual(jaFamily.ToString(), zhFamily.ToString());
+            Assert.NotEqual(jaFamily.ToString(), koFamily.ToString());
+            Assert.NotEqual(zhFamily.ToString(), koFamily.ToString());
+
+            if (OperatingSystem.IsMacOS())
+            {
+                Assert.Contains("Hiragino Sans", jaStack);
+                Assert.Contains("PingFang SC", zhStack);
+                Assert.Contains("Apple SD Gothic Neo", koStack);
+
+                Assert.Contains("Hiragino Sans", jaFamily.FamilyNames);
+                Assert.Contains("PingFang SC", zhFamily.FamilyNames);
+                Assert.Contains("Apple SD Gothic Neo", koFamily.FamilyNames);
+
+                Assert.True(FontManager.Current.TryGetGlyphTypeface(new Typeface(jaFamily), out var latinFace));
+                Assert.StartsWith("Inter", latinFace.FamilyName);
+
+                Assert.True(FontManager.Current.TryMatchCharacter('語', FontStyle.Normal, FontWeight.Normal, FontStretch.Normal, jaFamily, CultureInfo.GetCultureInfo("ja-JP"), out var jaCjk));
+                Assert.StartsWith("Hiragino Sans", jaCjk.FontFamily.Name);
+            }
+            else if (OperatingSystem.IsWindows())
+            {
+                Assert.Contains("Yu Gothic UI", jaStack);
+                Assert.Contains("Microsoft YaHei UI", zhStack);
+                Assert.Contains("Malgun Gothic", koStack);
+            }
+
+            // Monospace Inter resolution does not gain UI CJK fallbacks.
+            Assert.Equal(UiFont.BundledUiFontUri, UiFont.ResolveMonospace("Inter").ToString());
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+        }
+    }
+
+    [AvaloniaFact]
+    public void AppKitStyles_AppliesRoundedControlCornerRadiiAndCrispCheckBoxRadius()
+    {
+        var app = Application.Current!;
+        Assert.True(app.TryFindResource("ControlCornerRadius", ThemeVariant.Light, out var controlRadius));
+        Assert.Equal(new CornerRadius(6), controlRadius);
+        Assert.True(app.TryFindResource("OverlayCornerRadius", ThemeVariant.Light, out var overlayRadius));
+        Assert.Equal(new CornerRadius(8), overlayRadius);
+
+        var button = new Button { Content = "Save" };
+        var textBox = new TextBox { Text = "hello" };
+        var comboBox = new ComboBox { ItemsSource = new[] { "A", "B" }, SelectedIndex = 0 };
+        var numeric = new NumericUpDown { Value = 1 };
+        var toggle = new ToggleButton { Content = "Toggle" };
+        var checkBox = new CheckBox { Content = "Enabled" };
+
+        var window = new Window
+        {
+            Width = 400,
+            Height = 400,
+            Content = new StackPanel
+            {
+                Spacing = 8,
+                Children = { button, textBox, comboBox, numeric, toggle, checkBox },
+            },
+        };
+
+        window.Show();
+        try
+        {
+            window.UpdateLayout();
+
+            Assert.Equal(new CornerRadius(6), button.CornerRadius);
+            Assert.Equal(new CornerRadius(6), textBox.CornerRadius);
+            Assert.Equal(new CornerRadius(6), comboBox.CornerRadius);
+            Assert.Equal(new CornerRadius(6), numeric.CornerRadius);
+            Assert.Equal(new CornerRadius(6), toggle.CornerRadius);
+
+            var checkBorder = checkBox.GetVisualDescendants()
+                .OfType<Border>()
+                .FirstOrDefault(b => b.Name == "NormalRectangle");
+            Assert.NotNull(checkBorder);
+            Assert.Equal(new CornerRadius(4), checkBorder!.CornerRadius);
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 }

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using AppKit.Avalonia.Platform;
 using AppKit.Core.I18n;
 using Avalonia.Controls;
@@ -119,6 +120,45 @@ public sealed class PlatformBehaviorTests
         Assert.Equal(MacMenuBar.EditRoute.Forward, MacMenuBar.RouteEdit(isCommandKeyDownFromMenuItem: true, hasEditTarget: false));
         Assert.Equal(MacMenuBar.EditRoute.EditField, MacMenuBar.RouteEdit(isCommandKeyDownFromMenuItem: false, hasEditTarget: true));
         Assert.Equal(MacMenuBar.EditRoute.None, MacMenuBar.RouteEdit(isCommandKeyDownFromMenuItem: false, hasEditTarget: false));
+    }
+
+    [Fact]
+    public void MacMenuBar_AvnViewMatchesEditActionInjectionContract()
+    {
+        Assert.SkipWhen(!OperatingSystem.IsMacOS(), "Requires macOS Objective-C runtime and libAvaloniaNative.dylib.");
+
+        if (OperatingSystem.IsMacOS())
+        {
+            var nativeLibPath = Path.Combine(AppContext.BaseDirectory, "runtimes", "osx", "native", "libAvaloniaNative.dylib");
+            Assert.True(NativeLibrary.TryLoad(nativeLibPath, out _), $"Could not load Avalonia native library at {nativeLibPath}.");
+
+            var avnView = ObjC.Class("AvnView");
+            Assert.True(avnView != IntPtr.Zero, "Avalonia native view class 'AvnView' was not found.");
+            Assert.True(
+                ObjC.SendForBool(avnView, "instancesRespondToSelector:", ObjC.Sel("keyDown:")),
+                "AvnView no longer responds to keyDown:.");
+
+            foreach (var selector in MacMenuBar.EditActions.Append("validateMenuItem:"))
+            {
+                Assert.False(
+                    ObjC.SendForBool(avnView, "instancesRespondToSelector:", ObjC.Sel(selector)),
+                    $"AvnView already implements '{selector}', conflicting with MacMenuBar Edit action wiring.");
+            }
+
+            Assert.True(MacMenuBar.CanTeachEditActions(avnView));
+            Assert.False(MacMenuBar.CanTeachEditActions(IntPtr.Zero));
+            Assert.False(MacMenuBar.CanTeachEditActions(ObjC.Class("NSObject")));
+
+            var options = new MacMenuBarOptions { AppName = "DemoApp" };
+            var withKeys = MacMenuBar.BuildLayout(options, includeEditKeys: true);
+            var editWithKeys = withKeys[1].Items.Where(item => item is not null).ToArray();
+            Assert.Equal(MacMenuBar.EditActions, editWithKeys.Select(item => item!.Action!).ToArray());
+            Assert.All(editWithKeys, item => Assert.NotEmpty(item!.Key));
+
+            var withoutKeys = MacMenuBar.BuildLayout(options, includeEditKeys: false);
+            var editWithoutKeys = withoutKeys[1].Items.Where(item => item is not null).ToArray();
+            Assert.All(editWithoutKeys, item => Assert.Empty(item!.Key));
+        }
     }
 
     private sealed class DisposableAction(Action onDispose) : IDisposable

@@ -7,6 +7,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -352,6 +353,94 @@ public sealed class DialogsBehaviorTests
 
         var twoCol = new ShortcutsDialog("shortcuts.title", sections, twoColumns: true);
         Assert.Equal(780.0, twoCol.DesignedWidth);
+    }
+
+    [AvaloniaFact]
+    public void ShortcutsDialog_AlignsDescriptionsStartKeycapsTrailingAndSplitsAlternativeChords()
+    {
+        var en = Catalogue.Parse("en", """
+        {
+          "shortcuts.title": "Shortcuts",
+          "shortcuts.edit": "Editing",
+          "shortcuts.save": "Save",
+          "shortcuts.zoom": "Zoom in or out",
+          "shortcuts.help": "Open shortcuts",
+          "shortcuts.drag": "Reorder items",
+          "common.close": "Close"
+        }
+        """);
+        Localizer.Configure(_ => en);
+        Localizer.Use("en", ["en-US"]);
+
+        var dialog = new ShortcutsDialog(
+            "shortcuts.title",
+            [
+                new ShortcutSection("shortcuts.edit", [
+                    new ShortcutEntry("Cmd+S", "shortcuts.save"),
+                    new ShortcutEntry("Cmd+Plus/Minus", "shortcuts.zoom"),
+                    new ShortcutEntry("Cmd+Slash / F1", "shortcuts.help"),
+                    new ShortcutEntry("Drag rows", "shortcuts.drag", ShowAsKeycap: false),
+                ]),
+            ]);
+
+        dialog.Show();
+        try
+        {
+            dialog.UpdateLayout();
+
+            var rowsGrid = dialog.GetVisualDescendants()
+                .OfType<Grid>()
+                .FirstOrDefault(g => g.RowDefinitions.Count == 4 && g.ColumnDefinitions.Count == 2);
+            Assert.NotNull(rowsGrid);
+            Assert.True(rowsGrid!.ColumnDefinitions[0].Width.IsStar);
+            Assert.True(rowsGrid.ColumnDefinitions[1].Width.IsAuto);
+
+            // Row 0: single chord keycap on trailing edge with generous padding and rounded corners.
+            var saveDesc = rowsGrid.Children.OfType<TextBlock>().Single(c => Grid.GetRow(c) == 0 && Grid.GetColumn(c) == 0);
+            var saveKeycap = rowsGrid.Children.OfType<Border>().Single(c => Grid.GetRow(c) == 0 && Grid.GetColumn(c) == 1);
+            Assert.Equal("Save", saveDesc.Text);
+            Assert.Equal(HorizontalAlignment.Right, saveKeycap.HorizontalAlignment);
+            Assert.Equal(new Thickness(8, 3), saveKeycap.Padding);
+            Assert.Equal(new CornerRadius(5), saveKeycap.CornerRadius);
+            Assert.Equal("Cmd+S", Assert.IsType<TextBlock>(saveKeycap.Child).Text);
+            Assert.True(saveDesc.Bounds.Right <= saveKeycap.Bounds.Left);
+
+            // Row 1: tight "/" shared-modifier chord stays inside a single keycap.
+            var zoomKeycap = rowsGrid.Children.OfType<Border>().Single(c => Grid.GetRow(c) == 1 && Grid.GetColumn(c) == 1);
+            Assert.Equal("Cmd+Plus/Minus", Assert.IsType<TextBlock>(zoomKeycap.Child).Text);
+
+            // Row 2: spaced " / " independent chords split into separate padded keycap pills.
+            var helpGroup = rowsGrid.Children.OfType<StackPanel>().Single(c => Grid.GetRow(c) == 2 && Grid.GetColumn(c) == 1);
+            Assert.Equal(Orientation.Horizontal, helpGroup.Orientation);
+            Assert.Equal(HorizontalAlignment.Right, helpGroup.HorizontalAlignment);
+            Assert.True(helpGroup.Spacing >= 4);
+            var helpPills = helpGroup.Children.OfType<Border>().ToArray();
+            Assert.Equal(2, helpPills.Length);
+            Assert.Equal("Cmd+Slash", Assert.IsType<TextBlock>(helpPills[0].Child).Text);
+            Assert.Equal("F1", Assert.IsType<TextBlock>(helpPills[1].Child).Text);
+            Assert.All(helpPills, pill =>
+            {
+                Assert.Equal(new Thickness(8, 3), pill.Padding);
+                Assert.Equal(new CornerRadius(5), pill.CornerRadius);
+            });
+            Assert.Equal("/", helpGroup.Children.OfType<TextBlock>().Single().Text);
+
+            // Row 3: non-keycap text aligns on the trailing edge as well.
+            var dragText = rowsGrid.Children.OfType<TextBlock>().Single(c => Grid.GetRow(c) == 3 && Grid.GetColumn(c) == 1);
+            Assert.Equal("Drag rows", dragText.Text);
+            Assert.Equal(HorizontalAlignment.Right, dragText.HorizontalAlignment);
+        }
+        finally
+        {
+            if (dialog.IsVisible)
+            {
+                dialog.CloseUnanswered();
+            }
+
+            Catalogue.Reset();
+            Localizer.Configure(Catalogue.Empty);
+            Localizer.Use("en", ["en-US"]);
+        }
     }
 
     [AvaloniaFact]

@@ -158,9 +158,9 @@ public class ShortcutsDialog : DialogBase
 
         var rows = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
-            ColumnSpacing = 14,
-            RowSpacing = 6,
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnSpacing = 16,
+            RowSpacing = 8,
         };
 
         for (var i = 0; i < section.Entries.Count; i++)
@@ -168,31 +168,75 @@ public class ShortcutsDialog : DialogBase
             rows.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             var entry = section.Entries[i];
 
-            Control shortcutVisual = entry.ShowAsKeycap
-                ? CreateKeycap(entry.Shortcut)
-                : new TextBlock
-                {
-                    Text = entry.Shortcut,
-                    VerticalAlignment = VerticalAlignment.Center,
-                }.Themed(TextBlock.ForegroundProperty, "AppKitSecondaryTextBrush");
-            Grid.SetRow(shortcutVisual, i);
-            Grid.SetColumn(shortcutVisual, 0);
-            rows.Children.Add(shortcutVisual);
-
             var description = new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap,
+                HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center,
             };
             Localized.SetText(description, entry.DescriptionKey);
-
             Grid.SetRow(description, i);
-            Grid.SetColumn(description, 1);
+            Grid.SetColumn(description, 0);
             rows.Children.Add(description);
+
+            var shortcutVisual = CreateShortcutVisual(entry);
+            Grid.SetRow(shortcutVisual, i);
+            Grid.SetColumn(shortcutVisual, 1);
+            rows.Children.Add(shortcutVisual);
         }
 
         container.Children.Add(rows);
         return container;
+    }
+
+    private static Control CreateShortcutVisual(ShortcutEntry entry)
+    {
+        if (!entry.ShowAsKeycap)
+        {
+            return new TextBlock
+            {
+                Text = entry.Shortcut,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextAlignment = TextAlignment.Right,
+            }.Themed(TextBlock.ForegroundProperty, "AppKitSecondaryTextBrush");
+        }
+
+        // Split only independent alternative chords joined by a spaced " / " so shared-modifier
+        // forms like "Cmd+Plus/Minus" or "Up/Down" stay inside one keycap.
+        var chords = entry.Shortcut.Split(
+            " / ",
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        if (chords.Length <= 1)
+        {
+            return CreateKeycap(chords.Length == 1 ? chords[0] : entry.Shortcut);
+        }
+
+        var group = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+
+        for (var i = 0; i < chords.Length; i++)
+        {
+            if (i > 0)
+            {
+                group.Children.Add(new TextBlock
+                {
+                    Text = "/",
+                    FontSize = 12,
+                    VerticalAlignment = VerticalAlignment.Center,
+                }.Themed(TextBlock.ForegroundProperty, "AppKitSecondaryTextBrush"));
+            }
+
+            group.Children.Add(CreateKeycap(chords[i]));
+        }
+
+        return group;
     }
 
     private static Border CreateKeycap(string shortcut)
@@ -200,9 +244,9 @@ public class ShortcutsDialog : DialogBase
         var border = new Border
         {
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(6, 2),
-            HorizontalAlignment = HorizontalAlignment.Left,
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(8, 3),
+            HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
             {

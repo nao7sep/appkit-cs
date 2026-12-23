@@ -78,6 +78,8 @@ public static class MacMenuBar
     private static IntPtr s_actionTarget;
     private static bool s_editActionsTaught;
 
+    internal static IReadOnlyList<string> EditActions => s_editActions;
+
     internal static bool Installed { get; private set; }
 
     /// <summary>Returns the required Avalonia macOS platform options disabling Avalonia's own <c>NativeMenu</c>.</summary>
@@ -246,7 +248,7 @@ public static class MacMenuBar
     }
 
     [SupportedOSPlatform("macos")]
-    private static bool CanTeachEditActions(IntPtr viewClass)
+    internal static bool CanTeachEditActions(IntPtr viewClass)
     {
         if (viewClass == IntPtr.Zero)
         {
