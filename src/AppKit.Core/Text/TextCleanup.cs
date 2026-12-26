@@ -145,10 +145,13 @@ public static class TextCleanup
     }
 
     /// <summary>
-    /// Produces a single-line preview of at most <paramref name="maxGraphemes"/> extended
-    /// grapheme clusters, collapsing every whitespace run to a single ASCII space.
-    /// Reports <see cref="TruncateResult.Truncated"/> only when a visible grapheme exists past
-    /// the stopping point; trailing whitespace never counts as a cut.
+    /// Produces a single-line preview of at least <paramref name="maxGraphemes"/> extended
+    /// grapheme clusters (joining spaces included), collapsing every whitespace run to a
+    /// single ASCII space without leading or trailing space.
+    /// A joining space is written only together with the following visible grapheme, so the
+    /// result may hold <c>maxGraphemes + 1</c> graphemes. Reports <see cref="TruncateResult.Truncated"/>
+    /// only when a visible grapheme exists past the stopping point; trailing whitespace never
+    /// counts as a cut, and <paramref name="maxGraphemes"/> &lt;= 0 returns empty and uncut.
     /// </summary>
     public static TruncateResult Truncate(string text, int maxGraphemes)
     {
@@ -161,43 +164,68 @@ public static class TextCleanup
         var builder = new StringBuilder();
         var count = 0;
         var pendingSpace = false;
+        var i = 0;
+        var n = text.Length;
 
-        var enumerator = StringInfo.GetTextElementEnumerator(text);
-        while (enumerator.MoveNext())
+        while (i < n)
         {
-            var element = enumerator.GetTextElement();
-            if (IsWhitespaceElement(element))
+            var sawWhitespace = false;
+            while (i < n && char.IsWhiteSpace(text[i]))
             {
-                if (count > 0)
-                {
-                    pendingSpace = true;
-                }
-
-                continue;
+                sawWhitespace = true;
+                i++;
             }
 
-            var needed = (pendingSpace ? 1 : 0) + 1;
-            if (count + needed > maxGraphemes)
+            if (i >= n)
+            {
+                break;
+            }
+
+            if (sawWhitespace && count > 0)
+            {
+                pendingSpace = true;
+            }
+
+            if (count >= maxGraphemes)
             {
                 return new TruncateResult(builder.ToString(), true);
             }
 
-            if (pendingSpace)
+            var chunkStart = i;
+            while (i < n && !char.IsWhiteSpace(text[i]))
             {
-                builder.Append(' ');
-                count++;
-                pendingSpace = false;
+                i++;
             }
 
-            builder.Append(element);
-            count++;
+            // Segmenting each non-whitespace chunk separately ensures a space
+            // followed by a combining mark (e.g. " \u0301note") never glues
+            // the space onto the combining mark.
+            var enumerator = StringInfo.GetTextElementEnumerator(text[chunkStart..i]);
+            while (enumerator.MoveNext())
+            {
+                if (count >= maxGraphemes)
+                {
+                    return new TruncateResult(builder.ToString(), true);
+                }
+
+                if (pendingSpace)
+                {
+                    builder.Append(' ');
+                    count++;
+                    pendingSpace = false;
+                }
+
+                builder.Append(enumerator.GetTextElement());
+                count++;
+            }
         }
 
         return new TruncateResult(builder.ToString(), false);
     }
 
-    private static bool IsLineBreakChar(char ch) =>
-        ch is '\r' or '\n' or '\v' or '\f' or '\u0085' or '\u2028' or '\u2029';
+    // Only CR LF, lone CR, and lone LF are line breaks (text-cleanup-conventions).
+    // Vertical tab, form feed, U+0085, U+2028, and U+2029 are whitespace only.
+    private static bool IsLineBreakChar(char ch) => ch is '\r' or '\n';
 
     private static List<string> SplitLines(string text)
     {
@@ -240,18 +268,5 @@ public static class TextCleanup
         }
 
         return true;
-    }
-
-    private static bool IsWhitespaceElement(string element)
-    {
-        for (var i = 0; i < element.Length; i++)
-        {
-            if (!char.IsWhiteSpace(element[i]))
-            {
-                return false;
-            }
-        }
-
-        return element.Length > 0;
     }
 }
