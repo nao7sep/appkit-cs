@@ -136,6 +136,10 @@ public sealed class I18nTests
         Assert.EndsWith("\u2026", quotedName);
         Assert.DoesNotContain('\n', quotedName);
 
+        // Zero or negative limit never returns the full un-truncated name.
+        Assert.Equal(string.Empty, QuotedValue.Name("My Binder", limit: 0));
+        Assert.Equal(string.Empty, QuotedValue.Name("My Binder", limit: -3));
+
         var longPath = "/Users/example/Documents/Projects/Deep/Subfolder/Archive/target-file-name.json";
         var quotedPath = QuotedValue.Path(longPath, limit: 30, prefixGraphemes: 10);
         Assert.StartsWith("/Users/exa", quotedPath);
