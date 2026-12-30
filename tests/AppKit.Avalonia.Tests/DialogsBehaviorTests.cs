@@ -213,9 +213,10 @@ public sealed class DialogsBehaviorTests
             LaunchUriAsync = _ => Task.FromResult(false),
         });
 
-        await failingDialog.OpenLinkAsync("https://x.com/example");
+        await failingDialog.OpenLinkAsync("https://x.com/example?token=topsecret123");
         Assert.True(failingDialog.ErrorBanner.IsVisible);
-        Assert.Contains("https://x.com/example", failingDialog.ErrorBanner.Message);
+        Assert.Contains("https://x.com/example?token=[REDACTED]", failingDialog.ErrorBanner.Message);
+        Assert.DoesNotContain("topsecret123", failingDialog.ErrorBanner.Message);
     }
 
     [AvaloniaFact]

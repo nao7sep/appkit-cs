@@ -15,7 +15,7 @@ public static partial class CredentialMask
     // Matches secret key fragments across snake_case, SCREAMING_SNAKE, kebab-case, and camelCase
     // while avoiding benign token-count/metadata keys (e.g. input_tokens, maxTokens, tokenCount, token_type).
     private const string SecretKeyFragment =
-        @"password|passwd|api[_-]?key|private[_-]?key|secret(?-i:(?![a-z]))|credential(?!s?[_-]?path\b)|bearer|" +
+        @"password|passwd|api[_-]?key|private[_-]?key|secret(?!ar(?:y|ial))|credential(?!s?[_-]?path\b)|bearer|" +
         @"x-(?:amz|goog)-signature|signature|(?<![A-Za-z])(?:pwd|sig)(?![A-Za-z])|" +
         @"(?<!(?:input|output|prompt|completion|total|max|cache|cached)[_-]?)tokens?(?![_-]?(?:count|usage|limit|type)\b)";
 

@@ -213,7 +213,7 @@ public class AboutDialog : DialogBase
         catch (Exception ex)
         {
             _info.Logger?.Warn("about.link_open_failed", "Failed to open About link.", new { url }, ex);
-            var message = _info.FormatLaunchError(url, ex);
+            var message = CredentialMask.Apply(_info.FormatLaunchError(url, ex));
             _errorBanner.Show(message, ResultBannerSeverity.Error);
         }
     }
@@ -253,7 +253,7 @@ public class AboutDialog : DialogBase
             StopCopiedFeedbackTimer();
             SetCopiedFeedbackVisible(false);
             _info.Logger?.Warn("about.email_copy_failed", "Failed to copy About email.", error: ex);
-            var message = _info.FormatCopyError(email, ex);
+            var message = CredentialMask.Apply(_info.FormatCopyError(email, ex));
             _errorBanner.Show(message, ResultBannerSeverity.Error);
         }
     }

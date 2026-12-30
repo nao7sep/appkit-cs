@@ -38,9 +38,12 @@ public sealed class NoPrivateRepoRefsTests
         var tracked = git.StandardOutput.ReadToEnd();
         git.WaitForExit();
         Assert.Equal(0, git.ExitCode);
-        var violations = tracked.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+        var files = tracked.Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Select(rel => (rel, path: Path.GetFullPath(Path.Combine(root.FullName, rel.Replace('/', Path.DirectorySeparatorChar)))))
             .Where(x => File.Exists(x.path) && !BinaryExts.Contains(Path.GetExtension(x.path)))
+            .ToList();
+        Assert.Contains(files, x => x.rel == "README.md");
+        var violations = files
             .SelectMany(x => File.ReadLines(x.path).Select((line, i) => (x.rel, lineNum: i + 1, hit: FindViolation(line))))
             .Where(x => x.hit is not null)
             .Select(x => $"{x.rel}:{x.lineNum}: {x.hit}")

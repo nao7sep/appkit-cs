@@ -106,6 +106,14 @@ public sealed class StorageAndTimestampTests : IDisposable
 
         StorageRoot.EnsureCreated(link + Path.DirectorySeparatorChar);
         Assert.Equal(originalMode, File.GetUnixFileMode(target));
+
+        // Symlinked parent pointing to the home directory's parent must also be caught as unsafe.
+        var parentDir = Path.Combine(_tempDir, "real-users");
+        var fakeHome = Path.Combine(parentDir, "alice");
+        var aliasParent = Path.Combine(_tempDir, "alias-users");
+        Directory.CreateDirectory(fakeHome);
+        Directory.CreateSymbolicLink(aliasParent, parentDir);
+        Assert.True(StorageRoot.IsUnsafeToTighten(Path.Combine(aliasParent, "alice"), fakeHome));
     }
 
     [Fact]

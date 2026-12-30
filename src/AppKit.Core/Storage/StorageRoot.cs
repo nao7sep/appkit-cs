@@ -104,8 +104,8 @@ public static partial class StorageRoot
 
     /// <summary>
     /// Idempotently creates <paramref name="root"/> (owner-only <c>0700</c> on POSIX) and tightens
-    /// any existing broader POSIX directory permissions, warning via <paramref name="log"/> if the
-    /// filesystem refuses or ignores the permission change.
+    /// any existing broader non-symlink POSIX directory permissions, warning via <paramref name="log"/>
+    /// if the path is unsafe/symlinked with broader permissions or the filesystem refuses the change.
     /// </summary>
     public static void EnsureCreated(string root, IAppLogger? log = null)
     {
@@ -128,8 +128,8 @@ public static partial class StorageRoot
     internal static bool IsUnsafeToTighten(string root, string? home)
     {
         var fullRoot = NormalizeForComparison(root);
-        var pathRoot = NormalizeForComparison(Path.GetPathRoot(fullRoot) ?? string.Empty);
-        if (string.Equals(fullRoot, pathRoot, StringComparison.Ordinal))
+        var resolvedRoot = ResolvePhysicalPath(fullRoot);
+        if (IsFilesystemRoot(fullRoot) || IsFilesystemRoot(resolvedRoot))
         {
             return true;
         }
@@ -137,14 +137,71 @@ public static partial class StorageRoot
         if (!string.IsNullOrWhiteSpace(home))
         {
             var fullHome = NormalizeForComparison(home);
+            var resolvedHome = ResolvePhysicalPath(fullHome);
             var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-            if (string.Equals(fullRoot, fullHome, comparison))
+            if (string.Equals(fullRoot, fullHome, comparison) ||
+                string.Equals(resolvedRoot, resolvedHome, comparison))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private static bool IsFilesystemRoot(string normalizedPath) =>
+        string.Equals(normalizedPath, NormalizeForComparison(Path.GetPathRoot(normalizedPath) ?? string.Empty), StringComparison.Ordinal);
+
+    private static string ResolvePhysicalPath(string normalizedPath)
+    {
+        if (string.IsNullOrEmpty(normalizedPath))
+        {
+            return string.Empty;
+        }
+
+        var segments = new Stack<string>();
+        var current = normalizedPath;
+        while (!string.IsNullOrEmpty(current) && !IsFilesystemRoot(current))
+        {
+            try
+            {
+                if (Directory.Exists(current))
+                {
+                    var target = new DirectoryInfo(current).ResolveLinkTarget(returnFinalTarget: true);
+                    if (target is not null)
+                    {
+                        current = NormalizeForComparison(target.FullName);
+                        continue;
+                    }
+                }
+            }
+            catch
+            {
+                break;
+            }
+
+            var name = Path.GetFileName(current);
+            if (!string.IsNullOrEmpty(name))
+            {
+                segments.Push(name);
+            }
+
+            var parent = Path.GetDirectoryName(current);
+            if (string.IsNullOrEmpty(parent) || string.Equals(parent, current, StringComparison.Ordinal))
+            {
+                break;
+            }
+
+            current = NormalizeForComparison(parent);
+        }
+
+        var rebuilt = current;
+        while (segments.Count > 0)
+        {
+            rebuilt = Path.Combine(rebuilt, segments.Pop());
+        }
+
+        return NormalizeForComparison(rebuilt);
     }
 
     private static string NormalizeForComparison(string path)
@@ -176,12 +233,6 @@ public static partial class StorageRoot
     private static void TightenToOwnerOnly(string root, string? home, IAppLogger? log)
     {
         if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        // Never follow a symlinked storage root to chmod an external target directory.
-        if (new DirectoryInfo(NormalizeForComparison(root)).LinkTarget is not null)
         {
             return;
         }
@@ -219,6 +270,15 @@ public static partial class StorageRoot
 
         if ((current & ~OwnerOnly) == 0)
         {
+            return;
+        }
+
+        // Never follow a symlinked storage root to chmod an external target directory.
+        if (new DirectoryInfo(NormalizeForComparison(root)).LinkTarget is not null)
+        {
+            Warn(
+                "storage.permissions_skipped",
+                $"Refusing to chmod 0700 through symlinked storage root '{root}' with broader target permissions ({Convert.ToString((int)current, 8)}).");
             return;
         }
 

@@ -1,7 +1,6 @@
 using AppKit.Core.Logging;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Platform;
 using Avalonia.Threading;
 
 namespace AppKit.Avalonia.Windowing;
