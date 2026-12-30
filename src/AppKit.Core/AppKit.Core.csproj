@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <AssemblyTitle>AppKit.Core</AssemblyTitle>
-    <Description>Pure .NET 10 foundation for desktop and CLI applications: i18n, JSONL session logging, credential masking, atomic storage, file headers, text cleanup, and external file-manager launch.</Description>
+    <Description>Pure .NET 10 foundation for desktop and CLI applications: ID generation (IdGenerator), i18n, JSONL session logging, credential masking, atomic storage, file headers, OS junk filtering (OsJunk), UTC timestamps (UtcTimestamps), single-instance leasing (SingleInstanceLease), text cleanup, and external file-manager launch.</Description>
   </PropertyGroup>
 
   <ItemGroup>

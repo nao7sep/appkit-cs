@@ -31,7 +31,7 @@ public sealed class NoPrivateRepoRefsTests
     public void RepositoryFiles_ContainNoPrivateRepositoryReferencesOrLocalMachinePaths()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "AppKit.sln"))) root = root.Parent;
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "AppKit.slnx"))) root = root.Parent;
         Assert.NotNull(root);
         using var git = Process.Start(new ProcessStartInfo("git", ["ls-files", "-z"])
             { WorkingDirectory = root!.FullName, RedirectStandardOutput = true, UseShellExecute = false, StandardOutputEncoding = Encoding.UTF8 })!;

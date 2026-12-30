@@ -2,11 +2,13 @@ using System.ComponentModel;
 using AppKit.Avalonia.Controls;
 using AppKit.Avalonia.I18n;
 using AppKit.Core.I18n;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Input.TextInput;
 using Xunit;
 
 namespace AppKit.Avalonia.Tests;
@@ -171,6 +173,66 @@ public sealed class ControlsAndLocalizationTests
     }
 
     [AvaloniaFact]
+    public void BackgroundTextInput_StaysInertWhenWindowIsActiveOrEventHandled()
+    {
+        BackgroundTextInput.InstallForTests();
+        var previousCheck = BackgroundTextInput.IsInFront;
+
+        var box = new TextBox { Text = "Hi" };
+        var window = new Window { Content = box };
+        window.Show();
+        try
+        {
+            box.Focus();
+
+            BackgroundTextInput.IsInFront = _ => true;
+            var activeArgs = new TextInputEventArgs
+            {
+                RoutedEvent = InputElement.TextInputEvent,
+                Source = window,
+                Text = "!",
+            };
+            window.RaiseEvent(activeArgs);
+            Assert.False(activeArgs.Handled);
+            Assert.Equal("Hi", box.Text);
+
+            BackgroundTextInput.IsInFront = _ => false;
+            var handledArgs = new TextInputEventArgs
+            {
+                RoutedEvent = InputElement.TextInputEvent,
+                Source = window,
+                Text = "!",
+                Handled = true,
+            };
+            window.RaiseEvent(handledArgs);
+            Assert.Equal("Hi", box.Text);
+        }
+        finally
+        {
+            BackgroundTextInput.IsInFront = previousCheck;
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void MacOsTextInputMethodClient_ReportsOuterVisualAndForwardsCursorScrollNotification()
+    {
+        var outer = new TextBox();
+        var innerVisual = new TextBlock();
+        var inner = new StubTextInputMethodClient(innerVisual);
+        var wrapper = new MacOsTextInputMethodClient(inner, outer);
+
+        Assert.Same(outer, wrapper.TextViewVisual);
+        Assert.NotSame(innerVisual, wrapper.TextViewVisual);
+        Assert.True(wrapper.Wraps(inner));
+
+        var cursorNotifications = 0;
+        wrapper.CursorRectangleChanged += (_, _) => cursorNotifications++;
+        wrapper.NotifyCursorRectangleChanged();
+        Assert.Equal(1, cursorNotifications);
+    }
+
+    [AvaloniaFact]
     public void Localized_UpdatesAttachedControlsOnLiveLanguageSwitch()
     {
         var en = Catalogue.Parse("en", """{"btn.save":"Save","tip.save":"Save changes"}""");
@@ -201,6 +263,18 @@ public sealed class ControlsAndLocalizationTests
         {
             window.Close();
         }
+    }
+
+    private sealed class StubTextInputMethodClient(Visual visual) : TextInputMethodClient
+    {
+        public override Visual TextViewVisual => visual;
+        public override bool SupportsPreedit => true;
+        public override bool SupportsSurroundingText => false;
+        public override string SurroundingText => string.Empty;
+        public override Rect CursorRectangle => default;
+        public override TextSelection Selection { get; set; }
+        public override void SetPreeditText(string? preeditText) { }
+        public override void ExecuteContextMenuAction(ContextMenuAction action) { }
     }
 
     private sealed class BannerHostViewModel : INotifyPropertyChanged

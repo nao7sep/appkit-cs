@@ -1,3 +1,5 @@
+using AppKit.Core.Logging;
+
 namespace AppKit.Avalonia.Platform;
 
 /// <summary>
@@ -12,7 +14,7 @@ public static class AppKitLanguageAlign
     /// Merges <c>AppleLanguages</c> into <c>NSArgumentDomain</c> on macOS; no-op on other platforms.
     /// Must be called before Avalonia initializes <c>NSApplication</c>.
     /// </summary>
-    public static void AlignAppKit(string languageTag)
+    public static void AlignAppKit(string languageTag, IAppLogger? logger = null)
     {
         if (!OperatingSystem.IsMacOS() || string.IsNullOrWhiteSpace(languageTag))
         {
@@ -50,9 +52,10 @@ public static class AppKitLanguageAlign
                 ObjC.AutoreleasePoolPop(pool);
             }
         }
-        catch
+        catch (Exception ex)
         {
             // Non-fatal: only affects AppKit-contributed menu items and native pickers.
+            logger?.Warn("platform.language_align_failed", "Could not align AppKit language.", new { languageTag }, ex);
         }
     }
 }

@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AppKit.Core/AppKit.Core.csproj" />
+    <Project Path="src/AppKit.Avalonia/AppKit.Avalonia.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AppKit.Core.Tests/AppKit.Core.Tests.csproj" />
+    <Project Path="tests/AppKit.Avalonia.Tests/AppKit.Avalonia.Tests.csproj" />
+  </Folder>
+</Solution>

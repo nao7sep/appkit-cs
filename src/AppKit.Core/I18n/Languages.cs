@@ -20,9 +20,9 @@ public static class Languages
         ("es", "Español"),
         ("fr", "Français"),
         ("it", "Italiano"),
-        ("pt-BR", "Português (Brasil)"),
+        ("pt-BR", "Português"),
         ("ru", "Русский"),
-        ("zh-Hans", "简体中文"),
+        ("zh-Hans", "中文"),
         ("ja", "日本語"),
         ("ko", "한국어"),
     ];
@@ -121,24 +121,6 @@ public static class Languages
         }
 
         var primary = parts[0].ToLowerInvariant();
-        if (primary == "zh")
-        {
-            // Traditional Chinese scripts/regions fall back to English unless explicitly Simplified.
-            for (var i = 1; i < parts.Length; i++)
-            {
-                var sub = parts[i];
-                if (sub.Equals("Hant", StringComparison.OrdinalIgnoreCase) ||
-                    sub.Equals("TW", StringComparison.OrdinalIgnoreCase) ||
-                    sub.Equals("HK", StringComparison.OrdinalIgnoreCase) ||
-                    sub.Equals("MO", StringComparison.OrdinalIgnoreCase))
-                {
-                    return null;
-                }
-            }
-
-            return "zh-Hans";
-        }
-
         return primary switch
         {
             "de" => "de",
@@ -148,6 +130,7 @@ public static class Languages
             "it" => "it",
             "pt" => "pt-BR",
             "ru" => "ru",
+            "zh" => "zh-Hans",
             "ja" => "ja",
             "ko" => "ko",
             _ => null,

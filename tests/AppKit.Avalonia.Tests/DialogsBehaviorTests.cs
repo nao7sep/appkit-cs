@@ -167,6 +167,8 @@ public sealed class DialogsBehaviorTests
             GitHubUrl = "https://github.com/example/sample",
             XUrl = "https://x.com/example",
             LicenseKey = "about.licence",
+            FormatLaunchError = (url, ex) => $"Open failed: {url} ({ex.Message})",
+            FormatCopyError = (email, ex) => $"Copy failed: {email} ({ex.Message})",
             LaunchUriAsync = uri =>
             {
                 opened = uri;
@@ -183,6 +185,8 @@ public sealed class DialogsBehaviorTests
         {
             AppName = "MinimalApp",
             Version = "1.0.0",
+            FormatLaunchError = (url, ex) => $"Open failed: {url} ({ex.Message})",
+            FormatCopyError = (email, ex) => $"Copy failed: {email} ({ex.Message})",
         });
         minimal.Show();
         try
@@ -204,6 +208,8 @@ public sealed class DialogsBehaviorTests
             AppName = "SampleApp",
             Version = "1.2.3",
             XUrl = "https://x.com/example",
+            FormatLaunchError = (url, ex) => $"Open failed: {url} ({ex.Message})",
+            FormatCopyError = (email, ex) => $"Copy failed: {email} ({ex.Message})",
             LaunchUriAsync = _ => Task.FromResult(false),
         });
 
@@ -234,6 +240,8 @@ public sealed class DialogsBehaviorTests
             XUrl = "https://x.com/example",
             Email = "  yoshinao@inoguchi.com  ",
             LicenseKey = "about.licence",
+            FormatLaunchError = (url, ex) => $"Open failed: {url} ({ex.Message})",
+            FormatCopyError = (email, ex) => $"Copy failed: {email} ({ex.Message})",
             LaunchUriAsync = uri =>
             {
                 launchedUris.Add(uri);

@@ -111,19 +111,6 @@ public static class WindowMetrics
         return false;
     }
 
-    /// <summary>Caps a window's minimum size so it can never exceed the display working area minus frame chrome.</summary>
-    public static Size CapMinimumToWorkArea(Size contentFloor, PixelRect workingArea, double scale, Size chrome)
-    {
-        if (scale <= 0 || !double.IsFinite(scale) || workingArea.Width <= 0 || workingArea.Height <= 0)
-        {
-            return contentFloor;
-        }
-
-        var maxWidth = Math.Max(1.0, workingArea.Width / scale - Math.Max(0, chrome.Width));
-        var maxHeight = Math.Max(1.0, workingArea.Height / scale - Math.Max(0, chrome.Height));
-        return new Size(Math.Min(contentFloor.Width, maxWidth), Math.Min(contentFloor.Height, maxHeight));
-    }
-
     /// <summary>
     /// Computes standalone OS dialog width: <c>min(cap, 85% of target display working area)</c>.
     /// Falls back to <paramref name="cap"/> when display dimensions are unavailable.

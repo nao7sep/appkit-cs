@@ -401,14 +401,7 @@ public partial class DialogBase : Window
             // (which blocks window-chrome × and Escape); unsaved drafts still confirm discard.
             if (HasUnsavedChanges)
             {
-                try
-                {
-                    await PromptAndCloseAsync();
-                }
-                catch (Exception ex)
-                {
-                    OnCommitException(ex);
-                }
+                await PromptAndCloseAsync();
             }
             else
             {
@@ -442,9 +435,16 @@ public partial class DialogBase : Window
 
     private async Task PromptAndCloseAsync()
     {
-        if (await ConfirmDiscardAsync())
+        try
         {
-            CloseUnanswered();
+            if (await ConfirmDiscardAsync())
+            {
+                CloseUnanswered();
+            }
+        }
+        catch (Exception ex)
+        {
+            OnCommitException(ex);
         }
     }
 

@@ -40,8 +40,8 @@ public sealed class CredentialMaskAndDiagnosticTests
 
         // SCREAMING_SNAKE, camelCase, and kebab-case credentials in free text.
         Assert.Equal(
-            "OPENAI_API_KEY=[REDACTED] GITHUB_TOKEN=[REDACTED] DB_PASSWORD=[REDACTED] dbPassword=[REDACTED]",
-            CredentialMask.Apply("OPENAI_API_KEY=sk-proj-123 GITHUB_TOKEN=ghp_abc123 DB_PASSWORD=hunter2 dbPassword=secret!"));
+            "OPENAI_API_KEY=[REDACTED] GITHUB_TOKEN=[REDACTED] DB_PASSWORD=[REDACTED] dbPassword=[REDACTED] secretKey=[REDACTED] awsSecretAccessKey=[REDACTED] secretary=alice",
+            CredentialMask.Apply("OPENAI_API_KEY=sk-proj-123 GITHUB_TOKEN=ghp_abc123 DB_PASSWORD=hunter2 dbPassword=secret! secretKey=s1 awsSecretAccessKey=s2 secretary=alice"));
 
         Assert.Equal(
             "x-api-key: [REDACTED]",
@@ -74,7 +74,7 @@ public sealed class CredentialMaskAndDiagnosticTests
           "authorization": "Bearer secret",
           "input_tokens": 150,
           "maxTokens": 4096,
-          "nested": { "client_secret": "shh", "path": "/Users/test/doc.md" }
+          "nested": { "client_secret": "shh", "secretKey": "k1", "awsSecretAccessKey": "k2", "secretary": "alice", "path": "/Users/test/doc.md" }
         }
         """)!;
 
@@ -91,6 +91,9 @@ public sealed class CredentialMaskAndDiagnosticTests
         Assert.Equal(150, masked["input_tokens"]!.GetValue<int>());
         Assert.Equal(4096, masked["maxTokens"]!.GetValue<int>());
         Assert.Equal("[REDACTED]", masked["nested"]!["client_secret"]!.GetValue<string>());
+        Assert.Equal("[REDACTED]", masked["nested"]!["secretKey"]!.GetValue<string>());
+        Assert.Equal("[REDACTED]", masked["nested"]!["awsSecretAccessKey"]!.GetValue<string>());
+        Assert.Equal("alice", masked["nested"]!["secretary"]!.GetValue<string>());
         Assert.Equal("/Users/test/doc.md", masked["nested"]!["path"]!.GetValue<string>());
     }
 

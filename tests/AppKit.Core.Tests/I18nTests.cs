@@ -7,14 +7,17 @@ namespace AppKit.Core.Tests;
 public sealed class I18nTests
 {
     [Fact]
-    public void Languages_Matches10LocalesAndRejectsTraditionalChinese()
+    public void Languages_Matches10LocalesIncludingTraditionalChinese()
     {
         Assert.Equal(10, Languages.All.Count);
+        Assert.Equal("Português", Languages.NameOf("pt-BR"));
+        Assert.Equal("中文", Languages.NameOf("zh-Hans"));
         Assert.Equal("ja", Languages.Match(["ja-JP", "en-US"]));
         Assert.Equal("pt-BR", Languages.Match(["pt-PT"]));
         Assert.Equal("zh-Hans", Languages.Match(["zh-CN"]));
         Assert.Equal("zh-Hans", Languages.Match(["zh-Hans-SG"]));
-        Assert.Equal("en", Languages.Match(["zh-Hant-TW", "zh-HK"]));
+        Assert.Equal("zh-Hans", Languages.Match(["zh-Hant-TW", "zh-HK"]));
+        Assert.Equal("zh-Hans", Languages.Match(["zh-MO"]));
         Assert.Equal("en", Languages.Match(["sv-SE"]));
         Assert.Equal("fr", Languages.NormalizePreference("FR"));
         Assert.Equal(Languages.System, Languages.NormalizePreference("unknown"));

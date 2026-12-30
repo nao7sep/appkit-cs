@@ -85,6 +85,30 @@ public sealed class StorageAndTimestampTests : IDisposable
     }
 
     [Fact]
+    public void StorageRoot_EnsureCreatedSkipsChmodOnSymlinkedRoot()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var target = Path.Combine(_tempDir, "external-target");
+        var link = Path.Combine(_tempDir, "symlink-root");
+        Directory.CreateDirectory(target);
+        var originalMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                           UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                           UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+        File.SetUnixFileMode(target, originalMode);
+        Directory.CreateSymbolicLink(link, target);
+
+        StorageRoot.EnsureCreated(link);
+        Assert.Equal(originalMode, File.GetUnixFileMode(target));
+
+        StorageRoot.EnsureCreated(link + Path.DirectorySeparatorChar);
+        Assert.Equal(originalMode, File.GetUnixFileMode(target));
+    }
+
+    [Fact]
     public void AtomicFile_WritesAtomicallySkipsUnchangedPreservesPosixModeAndCopiesNew()
     {
         var target = Path.Combine(_tempDir, "config.json");
@@ -191,8 +215,8 @@ public sealed class StorageAndTimestampTests : IDisposable
     [Fact]
     public void FileHeader_ValidatesJsonAndTomlHeadersAndHandlesNewerVersions()
     {
-        var format = new FileFormat("daynote", "config", 1);
-        Assert.Equal("format = \"daynote/config@1\"\n", FileHeader.TomlLine(format));
+        var format = new FileFormat("myapp", "config", 1);
+        Assert.Equal("format = \"myapp/config@1\"\n", FileHeader.TomlLine(format));
 
         var root = new JsonObject { ["theme"] = "dark" };
         FileHeader.WriteJson(root, format);
@@ -203,22 +227,22 @@ public sealed class StorageAndTimestampTests : IDisposable
         Assert.Equal("dark", root["theme"]!.GetValue<string>());
 
         // Newer version (including > long.MaxValue overflow) throws NewerFormatException.
-        var newer = new JsonObject { ["format"] = "daynote/config@2" };
+        var newer = new JsonObject { ["format"] = "myapp/config@2" };
         var ex = Assert.Throws<NewerFormatException>(() => FileHeader.ReadJson(newer, format, "config.json"));
         Assert.Equal(2, ex.FoundVersion);
         Assert.Equal(1, ex.SupportedVersion);
 
-        var hugeNewer = new JsonObject { ["format"] = "daynote/config@99999999999999999999999999" };
+        var hugeNewer = new JsonObject { ["format"] = "myapp/config@99999999999999999999999999" };
         var hugeEx = Assert.Throws<NewerFormatException>(() => FileHeader.ReadJson(hugeNewer, format, "config.json"));
         Assert.Equal(long.MaxValue, hugeEx.FoundVersion);
 
         // Wrong owner/kind or missing header throws InvalidDataException.
-        var wrongKind = new JsonObject { ["format"] = "daynote/state@1" };
+        var wrongKind = new JsonObject { ["format"] = "myapp/state@1" };
         Assert.Throws<InvalidDataException>(() => FileHeader.ReadJson(wrongKind, format, "config.json"));
 
         // Older version rejected as unreadable.
-        var v2 = new FileFormat("daynote", "config", 2);
-        var v1 = new JsonObject { ["format"] = "daynote/config@1" };
+        var v2 = new FileFormat("myapp", "config", 2);
+        var v1 = new JsonObject { ["format"] = "myapp/config@1" };
         Assert.Throws<InvalidDataException>(() => FileHeader.ReadJson(v1, v2, "config.json"));
     }
 

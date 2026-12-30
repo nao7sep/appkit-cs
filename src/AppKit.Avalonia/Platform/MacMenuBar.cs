@@ -120,7 +120,7 @@ public static class MacMenuBar
 
         if (options.ShowSettings is not null)
         {
-            appItems.Add(new MenuItemSpec(MenuText("nativeMenu.settings", "Settings…"), "showSettings:", ",", Modifiers.Command, TargetsApp: true));
+            appItems.Add(new MenuItemSpec(MenuText("nativeMenu.settings", "Settings"), "showSettings:", ",", Modifiers.Command, TargetsApp: true));
             appItems.Add(null);
         }
 
@@ -135,7 +135,7 @@ public static class MacMenuBar
         var editItems = new List<MenuItemSpec?>
         {
             new MenuItemSpec(MenuText("nativeMenu.undo", "Undo"), "undo:", includeEditKeys ? "z" : "", includeEditKeys ? Modifiers.Command : Modifiers.None),
-            new MenuItemSpec(MenuText("nativeMenu.redo", "Redo"), "redo:", includeEditKeys ? "z" : "", includeEditKeys ? Modifiers.Command | Modifiers.Shift : Modifiers.None),
+            new MenuItemSpec(MenuText("nativeMenu.redo", "Redo"), "redo:", includeEditKeys ? "Z" : "", includeEditKeys ? Modifiers.Command | Modifiers.Shift : Modifiers.None),
             null,
             new MenuItemSpec(MenuText("nativeMenu.cut", "Cut"), "cut:", includeEditKeys ? "x" : "", includeEditKeys ? Modifiers.Command : Modifiers.None),
             new MenuItemSpec(MenuText("nativeMenu.copy", "Copy"), "copy:", includeEditKeys ? "c" : "", includeEditKeys ? Modifiers.Command : Modifiers.None),

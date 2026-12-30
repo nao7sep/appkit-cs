@@ -82,6 +82,8 @@ public sealed class PlatformBehaviorTests
         Assert.Equal("DemoApp", sections[0].Title);
         Assert.Equal("Edit", sections[1].Title);
         Assert.Equal("Window", sections[2].Title);
+        Assert.Contains(sections[0].Items, item => item?.Action == "showSettings:" && item.Title == "Settings");
+        Assert.Contains(sections[1].Items, item => item?.Action == "redo:" && item.Key == "Z");
         Assert.Contains(sections[2].Items, item => item?.Action == "performClose:");
 
         var ja = Catalogue.Parse("ja", """{"nativeMenu.about":"{app} について","nativeMenu.edit":"編集","nativeMenu.window":"ウインドウ","nativeMenu.closeWindow":"ウインドウを閉じる"}""");

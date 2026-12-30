@@ -33,8 +33,8 @@ public static partial class StorageRoot
     }
 
     /// <summary>
-    /// Resolves the storage root for <paramref name="appFolderName"/> (e.g. <c>".daynote"</c> or <c>"daynote"</c>)
-    /// using <paramref name="overrideEnvVar"/> (e.g. <c>"DAYNOTE_DATA_DIR"</c>) when set.
+    /// Resolves the storage root for <paramref name="appFolderName"/> (e.g. <c>".myapp"</c> or <c>"myapp"</c>)
+    /// using <paramref name="overrideEnvVar"/> (e.g. <c>"MYAPP_DATA_DIR"</c>) when set.
     /// </summary>
     public static string Resolve(string appFolderName, string overrideEnvVar)
     {
@@ -176,6 +176,12 @@ public static partial class StorageRoot
     private static void TightenToOwnerOnly(string root, string? home, IAppLogger? log)
     {
         if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // Never follow a symlinked storage root to chmod an external target directory.
+        if (new DirectoryInfo(NormalizeForComparison(root)).LinkTarget is not null)
         {
             return;
         }

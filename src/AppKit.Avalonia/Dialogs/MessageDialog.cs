@@ -106,7 +106,7 @@ public class MessageDialog : DialogBase
                 var remaining = items.Count - visibleCount;
                 var moreText = moreItemsFormatter is not null
                     ? moreItemsFormatter(remaining)
-                    : $"…and {remaining} more";
+                    : $"and {remaining} more";
                 listPanel.Children.Add(new TextBlock
                 {
                     Text = moreText,

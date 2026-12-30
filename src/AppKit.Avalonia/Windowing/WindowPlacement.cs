@@ -53,17 +53,15 @@ public sealed class WindowPlacement
     }
 
     /// <summary>
-    /// Restores saved geometry onto the window if its title bar is reachable on any connected display.
-    /// Runs optional <paramref name="prepareForScreen"/> (e.g. applying native minimums) before sizing,
-    /// and clamps restored dimensions against <see cref="Layoutable.MinWidth"/> / <see cref="Layoutable.MinHeight"/>.
+    /// Restores saved geometry onto the window if its title bar is reachable on any connected display,
+    /// clamping restored dimensions against <see cref="Layoutable.MinWidth"/> / <see cref="Layoutable.MinHeight"/>.
     /// </summary>
     public bool Restore(
         int? x,
         int? y,
         double? width,
         double? height,
-        bool maximized,
-        Action<Screen>? prepareForScreen = null)
+        bool maximized)
     {
         try
         {
@@ -73,22 +71,15 @@ public sealed class WindowPlacement
                 return false;
             }
 
-            Screen? target = null;
-            foreach (var screen in screens)
-            {
-                if (WindowMetrics.CanRestoreWindowGeometry(x, y, width, height, screen.WorkingArea, screen.Scaling))
-                {
-                    target = screen;
-                    break;
-                }
-            }
-
-            if (target is null)
+            if (!WindowMetrics.CanRestoreWindowGeometry(
+                    x,
+                    y,
+                    width,
+                    height,
+                    screens.Select(screen => (screen.WorkingArea, screen.Scaling))))
             {
                 return false;
             }
-
-            prepareForScreen?.Invoke(target);
 
             var clampedWidth = Math.Max(width!.Value, double.IsFinite(_window.MinWidth) ? _window.MinWidth : 0);
             var clampedHeight = Math.Max(height!.Value, double.IsFinite(_window.MinHeight) ? _window.MinHeight : 0);
