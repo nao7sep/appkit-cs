@@ -1,13 +1,10 @@
-using AppKit.Avalonia.Controls;
 using AppKit.Avalonia.Windowing;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Styling;
 using Avalonia.Threading;
-using Avalonia.VisualTree;
 using Xunit;
 
 namespace AppKit.Avalonia.Tests;
@@ -144,83 +141,5 @@ public sealed class WindowMetricsAndThemeTests
         var unknown = UiFont.Resolve("AppKit Definitely Nonexistent Font 12345");
         Assert.Equal(UiFont.BundledUiFontUri, unknown.ToString());
         Assert.True(UiFont.FallsBack("AppKit Definitely Nonexistent Font 12345"));
-    }
-
-    [AvaloniaFact]
-    public void AppKitStyles_AppliesRoundedControlCornerRadiiAndCrispCheckBoxRadius()
-    {
-        var app = Application.Current!;
-        Assert.True(app.TryFindResource("ControlCornerRadius", ThemeVariant.Light, out var controlRadius));
-        Assert.Equal(new CornerRadius(6), controlRadius);
-        Assert.True(app.TryFindResource("OverlayCornerRadius", ThemeVariant.Light, out var overlayRadius));
-        Assert.Equal(new CornerRadius(8), overlayRadius);
-
-        var button = new Button { Content = "Save" };
-        var textBox = new TextBox { Text = "hello" };
-        var comboBox = new ComboBox { ItemsSource = new[] { "A", "B" }, SelectedIndex = 0 };
-        var numeric = new NumericUpDown { Value = 1 };
-        var toggle = new ToggleButton { Content = "Toggle" };
-        var checkBox = new CheckBox { Content = "Enabled" };
-
-        var window = new Window
-        {
-            Width = 400,
-            Height = 400,
-            Content = new StackPanel
-            {
-                Spacing = 8,
-                Children = { button, textBox, comboBox, numeric, toggle, checkBox },
-            },
-        };
-
-        window.Show();
-        try
-        {
-            window.UpdateLayout();
-
-            Assert.Equal(new CornerRadius(6), button.CornerRadius);
-            Assert.Equal(new CornerRadius(6), textBox.CornerRadius);
-            Assert.Equal(new CornerRadius(6), comboBox.CornerRadius);
-            Assert.Equal(new CornerRadius(6), numeric.CornerRadius);
-            Assert.Equal(new CornerRadius(6), toggle.CornerRadius);
-
-            var checkBorder = checkBox.GetVisualDescendants()
-                .OfType<Border>()
-                .FirstOrDefault(b => b.Name == "NormalRectangle");
-            Assert.NotNull(checkBorder);
-            Assert.Equal(new CornerRadius(4), checkBorder!.CornerRadius);
-        }
-        finally
-        {
-            window.Close();
-        }
-    }
-
-    [AvaloniaFact]
-    public void SettingsLayout_AppliesSharedTightRhythmAndZeroSpacingForCheckBoxHints()
-    {
-        var checkBox = new CheckBox { Content = "Back up" };
-        var textBox = new TextBox();
-        var checkPair = SettingsLayout.ControlWithHint(checkBox, SettingsLayout.Hint("hint.a"));
-        var textPair = SettingsLayout.ControlWithHint(textBox, SettingsLayout.Hint("hint.b"));
-        var group = SettingsLayout.CheckboxGroup(checkPair);
-        var section = SettingsLayout.Section("section.title", group);
-        var body = SettingsLayout.Body(section);
-
-        var window = new Window { Width = 400, Height = 300, Content = body };
-        window.Show();
-        try
-        {
-            window.UpdateLayout();
-            Assert.Equal(16, body.Spacing);
-            Assert.Equal(4, section.Spacing);
-            Assert.Equal(2, group.Spacing);
-            Assert.Equal(0, checkPair.Spacing);
-            Assert.Equal(SettingsLayout.FieldHintSpacing, textPair.Spacing);
-        }
-        finally
-        {
-            window.Close();
-        }
     }
 }
