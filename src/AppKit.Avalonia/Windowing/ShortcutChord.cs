@@ -147,11 +147,16 @@ public sealed class ShortcutChord : IEquatable<ShortcutChord>
         }
 
         // On non-Latin layouts (e.g. X11 Cyrillic or Hangul IME backends), Key can arrive outside
-        // Key.A..Key.Z (such as Key.None) with a non-ASCII or empty KeySymbol. Fall back to
-        // PhysicalKey only when the event carries neither an ASCII letter nor printable ASCII symbol.
-        return e.Key is < Key.A or > Key.Z &&
-               !IsPrintableAscii(e.KeySymbol) &&
-               e.PhysicalKey == PhysicalKey.A + (Key - Key.A);
+        // Key.A..Key.Z (such as Key.None). Fall back to PhysicalKey only when neither KeySymbol
+        // nor the active layout's resolved symbol (needed on Windows where Ctrl clears KeySymbol)
+        // is printable ASCII or a Latin letter (so Dvorak/AZERTY Ctrl+, and BÉPO Ctrl+é never misfire).
+        if (e.Key is >= Key.A and <= Key.Z || e.PhysicalKey != PhysicalKey.A + (Key - Key.A))
+        {
+            return false;
+        }
+
+        var resolved = ResolveTypedSymbol(e, resolveLayoutSymbol);
+        return !IsAsciiOrLatinSymbol(e.KeySymbol) && !IsAsciiOrLatinSymbol(resolved);
     }
 
     public bool Equals(ShortcutChord? other)
@@ -221,6 +226,12 @@ public sealed class ShortcutChord : IEquatable<ShortcutChord>
     private static bool IsPrintableAscii(string? symbol) =>
         symbol is [var ch] &&
         ch is > ' ' and < '\u007f';
+
+    private static bool IsAsciiOrLatinSymbol(string? symbol) =>
+        symbol is [var ch] &&
+        ((ch is > ' ' and < '\u007f') ||
+         (ch is >= '\u00c0' and <= '\u024f' && ch != '\u00d7' && ch != '\u00f7') ||
+         (ch is >= '\u1e00' and <= '\u1eff'));
 
     private static bool IsAsciiNonLetterSymbol(string? symbol) =>
         IsPrintableAscii(symbol) &&

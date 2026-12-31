@@ -167,6 +167,21 @@ public sealed class ShortcutChordTests
         Assert.False(mChord.Matches(KeyDown(Key.None, KeyModifiers.Meta, ",", PhysicalKey.M)));
         Assert.False(mChord.Matches(KeyDown(Key.OemComma, KeyModifiers.Meta, ",", PhysicalKey.M)));
 
+        // Windows Ctrl clears KeySymbol: Dvorak Ctrl+, (Key.OemComma on PhysicalKey.W) and
+        // AZERTY Ctrl+, (Key.OemComma on PhysicalKey.M) must NOT trigger Letter(Ctrl, W/M).
+        var wChord = ShortcutChord.Letter(KeyModifiers.Control, Key.W);
+        var ctrlMChord = ShortcutChord.Letter(KeyModifiers.Control, Key.M);
+        Func<Key, KeyModifiers, string?> commaResolver = (k, _) => k == Key.OemComma ? "," : null;
+        Assert.False(wChord.Matches(KeyDown(Key.OemComma, KeyModifiers.Control, null, PhysicalKey.W), commaResolver));
+        Assert.False(ctrlMChord.Matches(KeyDown(Key.OemComma, KeyModifiers.Control, null, PhysicalKey.M), commaResolver));
+
+        // Accented Latin letters (e.g. French BÉPO 'é' on PhysicalKey.W) must NOT fall back.
+        Assert.False(wChord.Matches(KeyDown(Key.None, KeyModifiers.Control, "é", PhysicalKey.W)));
+        Assert.False(wChord.Matches(KeyDown(Key.None, KeyModifiers.Control, null, PhysicalKey.W), (_, _) => "é"));
+
+        // Non-Latin layout resolver result (e.g. Cyrillic 'т') still falls back cleanly.
+        Assert.True(newItem.Matches(KeyDown(Key.None, KeyModifiers.Control, null, PhysicalKey.N), (_, _) => "т"));
+
         // An ASCII letter KeySymbol suppresses PhysicalKey fallback even when Key is Key.None.
         var qChord = ShortcutChord.Letter(KeyModifiers.Meta, Key.Q);
         Assert.False(qChord.Matches(KeyDown(Key.None, KeyModifiers.Meta, "a", PhysicalKey.Q)));
