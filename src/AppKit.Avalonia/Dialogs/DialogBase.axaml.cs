@@ -224,10 +224,15 @@ public partial class DialogBase : Window
     internal void ApplyBounds(Window? owner)
     {
         var screen = owner?.Screens?.ScreenFromWindow(owner) ?? Screens?.Primary;
-        if (screen is not null)
+        ApplyScreenBounds(screen is null ? null : (screen.WorkingArea, screen.Scaling));
+    }
+
+    internal void ApplyScreenBounds((PixelRect WorkingArea, double Scaling)? screen)
+    {
+        if (screen is { } target)
         {
-            Width = WindowMetrics.DialogWidth(DesignedWidth, screen.WorkingArea.Width, screen.Scaling);
-            MaxHeight = WindowMetrics.DialogMaxHeight(screen.WorkingArea.Height, screen.Scaling);
+            Width = WindowMetrics.DialogWidth(DesignedWidth, target.WorkingArea.Width, target.Scaling);
+            MaxHeight = WindowMetrics.DialogMaxHeight(target.WorkingArea.Height, target.Scaling);
         }
         else
         {

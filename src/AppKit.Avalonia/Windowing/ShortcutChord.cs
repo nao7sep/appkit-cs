@@ -6,7 +6,9 @@ namespace AppKit.Avalonia.Windowing;
 
 /// <summary>
 /// Cross-platform, keyboard-layout-aware shortcut chord matching for Avalonia windows.
-/// Letters and named keys match by <see cref="Avalonia.Input.Key"/> with exact modifiers;
+/// Letters and named keys match by <see cref="Avalonia.Input.Key"/> with exact modifiers (falling
+/// back to <see cref="KeyEventArgs.PhysicalKey"/> for letter chords only when <see cref="KeyEventArgs.Key"/>
+/// is outside <c>Key.A</c>–<c>Key.Z</c> and <see cref="KeyEventArgs.KeySymbol"/> is not printable ASCII);
 /// symbols and digits match the character typed on the active keyboard layout (with <c>Shift</c>
 /// tolerated and Win32 <c>ToUnicodeEx</c> layout fallback when <c>Ctrl</c> suppresses
 /// <see cref="KeyEventArgs.KeySymbol"/>).
@@ -127,19 +129,29 @@ public sealed class ShortcutChord : IEquatable<ShortcutChord>
             return typed is not null && Array.IndexOf(_characters, typed) >= 0;
         }
 
-        if (e.KeyModifiers != Modifiers || e.Key != Key)
+        if (e.KeyModifiers != Modifiers)
         {
             return false;
         }
 
-        // A key whose layout types a printable ASCII punctuation mark (e.g. ',' on French AZERTY's
-        // physical M position) belongs to that symbol chord rather than the letter chord.
-        if (_kind == ChordKind.Letter && IsAsciiNonLetterSymbol(e.KeySymbol))
+        if (_kind == ChordKind.Exact)
         {
-            return false;
+            return e.Key == Key;
         }
 
-        return true;
+        if (e.Key == Key)
+        {
+            // A key whose layout types a printable ASCII punctuation mark (e.g. ',' on French AZERTY's
+            // physical M position) belongs to that symbol chord rather than the letter chord.
+            return !IsAsciiNonLetterSymbol(e.KeySymbol);
+        }
+
+        // On non-Latin layouts (e.g. X11 Cyrillic or Hangul IME backends), Key can arrive outside
+        // Key.A..Key.Z (such as Key.None) with a non-ASCII or empty KeySymbol. Fall back to
+        // PhysicalKey only when the event carries neither an ASCII letter nor printable ASCII symbol.
+        return e.Key is < Key.A or > Key.Z &&
+               !IsPrintableAscii(e.KeySymbol) &&
+               e.PhysicalKey == PhysicalKey.A + (Key - Key.A);
     }
 
     public bool Equals(ShortcutChord? other)
@@ -206,10 +218,13 @@ public sealed class ShortcutChord : IEquatable<ShortcutChord>
         !char.IsControl(symbol[0]) &&
         !char.IsWhiteSpace(symbol[0]);
 
-    private static bool IsAsciiNonLetterSymbol(string? symbol) =>
+    private static bool IsPrintableAscii(string? symbol) =>
         symbol is [var ch] &&
-        ch is > ' ' and < '\u007f' &&
-        !char.IsAsciiLetter(ch);
+        ch is > ' ' and < '\u007f';
+
+    private static bool IsAsciiNonLetterSymbol(string? symbol) =>
+        IsPrintableAscii(symbol) &&
+        !char.IsAsciiLetter(symbol![0]);
 
     private static string? InvariantKeypadSymbol(Key key) => key switch
     {

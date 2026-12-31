@@ -12,13 +12,18 @@ namespace AppKit.Avalonia.Tests;
 
 public sealed class ShortcutChordTests
 {
-    private static KeyEventArgs KeyDown(Key key, KeyModifiers modifiers, string? symbol) =>
+    private static KeyEventArgs KeyDown(
+        Key key,
+        KeyModifiers modifiers,
+        string? symbol,
+        PhysicalKey physicalKey = PhysicalKey.None) =>
         new()
         {
             RoutedEvent = InputElement.KeyDownEvent,
             Key = key,
             KeyModifiers = modifiers,
             KeySymbol = symbol,
+            PhysicalKey = physicalKey,
         };
 
     [Theory]
@@ -137,6 +142,39 @@ public sealed class ShortcutChordTests
         // Bare key or Alt does not match.
         Assert.False(open.Matches(KeyDown(Key.O, KeyModifiers.None, "o")));
         Assert.False(open.Matches(KeyDown(Key.O, KeyModifiers.Meta | KeyModifiers.Alt, "o")));
+    }
+
+    [Fact]
+    public void Letter_FallsBackToPhysicalKeyOnlyForNonLatinKeysOutsideAtoZ()
+    {
+        var newItem = ShortcutChord.Letter(KeyModifiers.Control, Key.N);
+        var newItemShift = ShortcutChord.Letter(KeyModifiers.Control, Key.N, shift: true);
+
+        // Non-Latin backends (e.g. X11 Cyrillic / Hangul) reporting Key.None fall back to PhysicalKey.
+        Assert.True(newItem.Matches(KeyDown(Key.None, KeyModifiers.Control, "т", PhysicalKey.N)));
+        Assert.True(newItem.Matches(KeyDown(Key.None, KeyModifiers.Control, "ㄴ", PhysicalKey.N)));
+        Assert.True(newItem.Matches(KeyDown(Key.None, KeyModifiers.Control, null, PhysicalKey.N)));
+        Assert.True(newItem.Matches(KeyDown(Key.None, KeyModifiers.Control, "\u000e", PhysicalKey.N)));
+        Assert.False(newItem.Matches(KeyDown(Key.None, KeyModifiers.Control, "т", PhysicalKey.M)));
+        Assert.False(newItem.Matches(KeyDown(Key.None, KeyModifiers.Control, "т", PhysicalKey.None)));
+
+        // Shift stays distinct on the PhysicalKey fallback path.
+        Assert.False(newItem.Matches(KeyDown(Key.None, KeyModifiers.Control | KeyModifiers.Shift, "Т", PhysicalKey.N)));
+        Assert.True(newItemShift.Matches(KeyDown(Key.None, KeyModifiers.Control | KeyModifiers.Shift, "Т", PhysicalKey.N)));
+
+        // AZERTY punctuation on physical M position must NOT match Letter(Key.M).
+        var mChord = ShortcutChord.Letter(KeyModifiers.Meta, Key.M);
+        Assert.False(mChord.Matches(KeyDown(Key.None, KeyModifiers.Meta, ",", PhysicalKey.M)));
+        Assert.False(mChord.Matches(KeyDown(Key.OemComma, KeyModifiers.Meta, ",", PhysicalKey.M)));
+
+        // An ASCII letter KeySymbol suppresses PhysicalKey fallback even when Key is Key.None.
+        var qChord = ShortcutChord.Letter(KeyModifiers.Meta, Key.Q);
+        Assert.False(qChord.Matches(KeyDown(Key.None, KeyModifiers.Meta, "a", PhysicalKey.Q)));
+
+        // Swapped Latin layout (e.g. AZERTY Key.A on PhysicalKey.Q) follows Key.A, not PhysicalKey.Q.
+        var aChord = ShortcutChord.Letter(KeyModifiers.Meta, Key.A);
+        Assert.True(aChord.Matches(KeyDown(Key.A, KeyModifiers.Meta, "a", PhysicalKey.Q)));
+        Assert.False(qChord.Matches(KeyDown(Key.A, KeyModifiers.Meta, "a", PhysicalKey.Q)));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using AppKit.Avalonia.Dialogs;
+using AppKit.Avalonia.Windowing;
 using AppKit.Core.I18n;
 using Avalonia;
 using Avalonia.Controls;
@@ -573,11 +574,79 @@ public sealed class DialogsBehaviorTests
     public void MessageDialog_StartupFailureAppliesBoundsAndShowInTaskbar()
     {
         var notice = MessageDialog.StartupFailure("Launch blocked", "Newer config format found.", "Quit");
+        var primary = notice.Screens?.Primary;
+        Assert.NotNull(primary);
+        Assert.Equal(WindowStartupLocation.CenterScreen, notice.WindowStartupLocation);
         Assert.True(notice.ShowInTaskbar);
         Assert.Equal(MessageDialog.WideWidth, notice.DesignedWidth);
+        Assert.Equal(
+            WindowMetrics.DialogWidth(MessageDialog.WideWidth, primary!.WorkingArea.Width, primary.Scaling),
+            notice.Width);
+        Assert.Equal(
+            WindowMetrics.DialogMaxHeight(primary.WorkingArea.Height, primary.Scaling),
+            notice.MaxHeight);
         var quit = notice.FindFooterButton(MessageDialog.CloseTag);
         Assert.NotNull(quit);
         Assert.True(quit!.IsDefault);
+
+        // Oversized width cap clamps against the primary display working area.
+        const double oversizedWidth = 2400.0;
+        var wideNotice = MessageDialog.StartupFailure("Launch blocked", "Wide message.", "Quit", width: oversizedWidth);
+        var expectedClampedWidth = WindowMetrics.DialogWidth(oversizedWidth, primary.WorkingArea.Width, primary.Scaling);
+        Assert.True(expectedClampedWidth < oversizedWidth);
+        Assert.Equal(expectedClampedWidth, wideNotice.Width);
+        Assert.Equal(
+            WindowMetrics.DialogMaxHeight(primary.WorkingArea.Height, primary.Scaling),
+            wideNotice.MaxHeight);
+        Assert.Equal(WindowStartupLocation.CenterScreen, wideNotice.WindowStartupLocation);
+        Assert.True(wideNotice.ShowInTaskbar);
+    }
+
+    [AvaloniaFact]
+    public async Task DialogBase_ShowBoundedAsyncWithoutOwnerAndApplyBoundsClampToDisplayWorkingArea()
+    {
+        const double oversizedWidth = 2400.0;
+        var dialog = MessageDialog.Notice("Standalone", "No owner window.", "Close", width: oversizedWidth);
+        var primary = dialog.Screens?.Primary;
+        Assert.NotNull(primary);
+
+        WindowStartupLocation? openedLocation = null;
+        bool? openedShowInTaskbar = null;
+        double? openedWidth = null;
+        double? openedMaxHeight = null;
+        dialog.Opened += (_, _) =>
+        {
+            openedLocation = dialog.WindowStartupLocation;
+            openedShowInTaskbar = dialog.ShowInTaskbar;
+            openedWidth = dialog.Width;
+            openedMaxHeight = dialog.MaxHeight;
+            dialog.CloseUnanswered();
+        };
+
+        var result = await dialog.ShowBoundedAsync(null);
+        Assert.Null(result);
+        Assert.Equal(WindowStartupLocation.CenterScreen, openedLocation);
+        Assert.True(openedShowInTaskbar);
+        var expectedWidth = WindowMetrics.DialogWidth(oversizedWidth, primary!.WorkingArea.Width, primary.Scaling);
+        Assert.True(expectedWidth < oversizedWidth);
+        Assert.Equal(expectedWidth, openedWidth);
+        Assert.Equal(WindowMetrics.DialogMaxHeight(primary.WorkingArea.Height, primary.Scaling), openedMaxHeight);
+
+        // Compact 1x and HiDPI working areas clamp both Width and MaxHeight (below DialogHeightCap).
+        var bounded = MessageDialog.Notice("Compact", "Screen bound check.", "Close", width: 780.0);
+        bounded.ApplyScreenBounds((new PixelRect(0, 0, 800, 600), 1.0));
+        Assert.Equal(680.0, bounded.Width);
+        Assert.Equal(478.0, bounded.MaxHeight);
+        Assert.True(bounded.MaxHeight < WindowMetrics.DialogHeightCap);
+
+        bounded.ApplyScreenBounds((new PixelRect(0, 0, 1600, 1000), 2.0));
+        Assert.Equal(680.0, bounded.Width);
+        Assert.Equal(393.0, bounded.MaxHeight);
+
+        // Missing screen falls back cleanly to DesignedWidth and DialogHeightCap.
+        bounded.ApplyScreenBounds(null);
+        Assert.Equal(780.0, bounded.Width);
+        Assert.Equal(WindowMetrics.DialogHeightCap, bounded.MaxHeight);
     }
 
     [AvaloniaFact]
