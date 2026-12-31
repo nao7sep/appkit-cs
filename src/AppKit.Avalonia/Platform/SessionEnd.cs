@@ -37,8 +37,9 @@ public static class SessionEnd
 
     /// <summary>
     /// Pumps the UI dispatcher until <paramref name="work"/> completes during OS session termination,
-    /// returning immediately when <paramref name="work"/> is already complete. Faults are observed
-    /// and logged (when <paramref name="logger"/> is supplied) without rethrowing into session end.
+    /// returning immediately when <paramref name="work"/> is already complete. Must be called on the
+    /// UI thread with <paramref name="work"/> already bounded by the caller's exit deadline. Faults
+    /// are observed and logged best-effort without rethrowing or delaying frame exit.
     /// </summary>
     public static void RunUntilDone(Task work, IAppLogger? logger = null)
     {
@@ -52,26 +53,20 @@ public static class SessionEnd
         try
         {
             var frame = new DispatcherFrame();
-            work.ContinueWith(
+            _ = work.ContinueWith(
                 completed =>
                 {
-                    try
-                    {
-                        ObserveFault(completed, logger);
-                    }
-                    finally
-                    {
-                        // Post at Send priority so the UI dispatcher exits PushFrame reliably even
-                        // when work finishes on a background thread.
-                        Dispatcher.UIThread.Post(() => frame.Continue = false, DispatcherPriority.Send);
-                    }
+                    // Exit PushFrame first so slow or synchronous diagnostic logging can never
+                    // delay OS logout or shutdown after quit work has already settled.
+                    Dispatcher.UIThread.Post(() => frame.Continue = false, DispatcherPriority.Send);
+                    ObserveFault(completed, logger);
                 },
                 TaskScheduler.Default);
             Dispatcher.UIThread.PushFrame(frame);
         }
         catch (Exception ex)
         {
-            logger?.Error("session.end_wait_failed", "Could not wait for quit work as the session ended.", error: ex);
+            LogBestEffort(logger, "session.end_wait_failed", "Could not wait for quit work as the session ended.", ex);
         }
     }
 
@@ -79,7 +74,24 @@ public static class SessionEnd
     {
         if (task.IsFaulted && task.Exception is { } ex)
         {
-            logger?.Error("session.end_work_failed", "Quit work failed as the session ended.", error: ex.Flatten());
+            LogBestEffort(logger, "session.end_work_failed", "Quit work failed as the session ended.", ex.Flatten());
+        }
+    }
+
+    private static void LogBestEffort(IAppLogger? logger, string eventName, string message, Exception error)
+    {
+        if (logger is null)
+        {
+            return;
+        }
+
+        try
+        {
+            logger.Error(eventName, message, error: error);
+        }
+        catch
+        {
+            // Never let diagnostic logging failures escape into OS session termination.
         }
     }
 

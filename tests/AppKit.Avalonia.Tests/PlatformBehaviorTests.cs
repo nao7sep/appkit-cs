@@ -4,6 +4,7 @@ using AppKit.Core.I18n;
 using AppKit.Core.Logging;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using Xunit;
 
 namespace AppKit.Avalonia.Tests;
@@ -55,19 +56,19 @@ public sealed class PlatformBehaviorTests
     {
         var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var logger = new RecordingLogger();
-        var completedBeforeReturn = false;
+        var completedOnUiThread = false;
 
-        _ = Task.Run(async () =>
+        // Completing the task from a posted UI-thread work item proves PushFrame pumps the
+        // dispatcher instead of blocking the UI thread.
+        Dispatcher.UIThread.Post(() =>
         {
-            await Task.Delay(25);
+            completedOnUiThread = true;
             tcs.SetResult();
         });
 
-        SessionEnd.RunUntilDone(
-            tcs.Task.ContinueWith(_ => completedBeforeReturn = true, TaskScheduler.Default),
-            logger);
+        SessionEnd.RunUntilDone(tcs.Task, logger);
 
-        Assert.True(completedBeforeReturn);
+        Assert.True(completedOnUiThread);
         Assert.Empty(logger.Errors);
     }
 
@@ -85,6 +86,13 @@ public sealed class PlatformBehaviorTests
 
         SessionEnd.RunUntilDone(tcs.Task, logger);
 
+        // Logging runs after posting frame exit; wait briefly for the background continuation to record it.
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (logger.Errors.Count == 0 && DateTime.UtcNow < deadline)
+        {
+            Thread.Sleep(5);
+        }
+
         Assert.Single(logger.Errors);
         Assert.Equal("session.end_work_failed", logger.Errors[0].EventName);
         var aggregate = Assert.IsType<AggregateException>(logger.Errors[0].Error);
@@ -94,9 +102,12 @@ public sealed class PlatformBehaviorTests
     [AvaloniaFact]
     public void SessionEnd_RunUntilDone_ExitsEvenIfLoggerThrows()
     {
-        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var throwingLogger = new ThrowingLogger();
 
+        // Already-completed faulted path must not rethrow from logger.
+        SessionEnd.RunUntilDone(Task.FromException(new InvalidOperationException("already boom")), throwingLogger);
+
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _ = Task.Run(async () =>
         {
             await Task.Delay(25);
