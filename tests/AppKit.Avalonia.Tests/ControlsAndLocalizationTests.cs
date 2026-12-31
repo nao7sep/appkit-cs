@@ -5,10 +5,16 @@ using AppKit.Core.I18n;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Data;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.TextInput;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Xunit;
 
 namespace AppKit.Avalonia.Tests;
@@ -258,6 +264,48 @@ public sealed class ControlsAndLocalizationTests
             }
 
             Assert.Equal("Save", button.Content);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void ListBoxItem_FocusRingAppliesInLightAndDarkAndSupportsConsumerOverride()
+    {
+        var list = new ListBox
+        {
+            ItemsSource = new[] { "First", "Second" },
+        };
+        var window = new Window { Content = list };
+        window.Show();
+        try
+        {
+            window.RequestedThemeVariant = ThemeVariant.Light;
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+
+            var item = Assert.IsType<ListBoxItem>(list.ContainerFromIndex(0));
+            Assert.Null(item.FocusAdorner);
+            Assert.Equal(new CornerRadius(6), item.CornerRadius);
+
+            item.Focus();
+            Dispatcher.UIThread.RunJobs();
+            var presenter = item.GetVisualDescendants().OfType<ContentPresenter>()
+                .FirstOrDefault(p => p.Name == "PART_ContentPresenter");
+            Assert.NotNull(presenter);
+            Assert.Equal(BoxShadows.Parse("inset 0 0 0 2 #1D4ED8"), presenter!.BoxShadow);
+
+            window.RequestedThemeVariant = ThemeVariant.Dark;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(BoxShadows.Parse("inset 0 0 0 2 #60A5FA"), presenter.BoxShadow);
+
+            // Consumer apps override AppKitListBoxFocusRingShadow with their brand accent.
+            var brandShadow = BoxShadows.Parse("inset 0 0 0 2 #22D3EE");
+            list.Resources["AppKitListBoxFocusRingShadow"] = brandShadow;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(brandShadow, presenter.BoxShadow);
         }
         finally
         {

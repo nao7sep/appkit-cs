@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using AppKit.Avalonia.Platform;
 using AppKit.Core.I18n;
+using AppKit.Core.Logging;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Xunit;
@@ -29,6 +30,81 @@ public sealed class PlatformBehaviorTests
         // Ordinary window close is never a session end.
         Assert.False(SessionEnd.Is(WindowCloseReason.WindowClosing, isProgrammatic: false, isWindows: false, isMacOS: true, () => true));
         Assert.False(SessionEnd.Is(WindowCloseReason.WindowClosing, isProgrammatic: false, isWindows: true, isMacOS: false, () => true));
+    }
+
+    [AvaloniaFact]
+    public void SessionEnd_RunUntilDone_ReturnsImmediatelyForCompletedAndObservesFaults()
+    {
+        var logger = new RecordingLogger();
+
+        SessionEnd.RunUntilDone(Task.CompletedTask, logger);
+        Assert.Empty(logger.Errors);
+
+        SessionEnd.RunUntilDone(Task.FromCanceled(new CancellationToken(canceled: true)), logger);
+        Assert.Empty(logger.Errors);
+
+        var completedFault = Task.FromException(new InvalidOperationException("already failed"));
+        SessionEnd.RunUntilDone(completedFault, logger);
+        Assert.Single(logger.Errors);
+        Assert.Equal("session.end_work_failed", logger.Errors[0].EventName);
+        Assert.IsType<AggregateException>(logger.Errors[0].Error);
+    }
+
+    [AvaloniaFact]
+    public void SessionEnd_RunUntilDone_PumpsDispatcherUntilAsyncWorkCompletes()
+    {
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var logger = new RecordingLogger();
+        var completedBeforeReturn = false;
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(25);
+            tcs.SetResult();
+        });
+
+        SessionEnd.RunUntilDone(
+            tcs.Task.ContinueWith(_ => completedBeforeReturn = true, TaskScheduler.Default),
+            logger);
+
+        Assert.True(completedBeforeReturn);
+        Assert.Empty(logger.Errors);
+    }
+
+    [AvaloniaFact]
+    public void SessionEnd_RunUntilDone_ExitsAndLogsWhenAsyncWorkFaults()
+    {
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var logger = new RecordingLogger();
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(25);
+            tcs.SetException(new IOException("disk full"));
+        });
+
+        SessionEnd.RunUntilDone(tcs.Task, logger);
+
+        Assert.Single(logger.Errors);
+        Assert.Equal("session.end_work_failed", logger.Errors[0].EventName);
+        var aggregate = Assert.IsType<AggregateException>(logger.Errors[0].Error);
+        Assert.IsType<IOException>(Assert.Single(aggregate.InnerExceptions));
+    }
+
+    [AvaloniaFact]
+    public void SessionEnd_RunUntilDone_ExitsEvenIfLoggerThrows()
+    {
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var throwingLogger = new ThrowingLogger();
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(25);
+            tcs.SetException(new InvalidOperationException("boom"));
+        });
+
+        SessionEnd.RunUntilDone(tcs.Task, throwingLogger);
+        Assert.True(tcs.Task.IsFaulted);
     }
 
     [Fact]
@@ -166,5 +242,27 @@ public sealed class PlatformBehaviorTests
     private sealed class DisposableAction(Action onDispose) : IDisposable
     {
         public void Dispose() => onDispose();
+    }
+
+    private sealed class RecordingLogger : IAppLogger
+    {
+        public List<(string EventName, string Message, Exception? Error)> Errors { get; } = [];
+
+        public void Debug(string eventName, string message, object? data = null, Exception? error = null) { }
+        public void Info(string eventName, string message, object? data = null, Exception? error = null) { }
+        public void Warn(string eventName, string message, object? data = null, Exception? error = null) { }
+        public void Error(string eventName, string message, object? data = null, Exception? error = null) =>
+            Errors.Add((eventName, message, error));
+        public void Flush(TimeSpan timeout) { }
+    }
+
+    private sealed class ThrowingLogger : IAppLogger
+    {
+        public void Debug(string eventName, string message, object? data = null, Exception? error = null) { }
+        public void Info(string eventName, string message, object? data = null, Exception? error = null) { }
+        public void Warn(string eventName, string message, object? data = null, Exception? error = null) { }
+        public void Error(string eventName, string message, object? data = null, Exception? error = null) =>
+            throw new InvalidOperationException("logger failed");
+        public void Flush(TimeSpan timeout) { }
     }
 }

@@ -1,4 +1,6 @@
+using AppKit.Core.Logging;
 using Avalonia.Controls;
+using Avalonia.Threading;
 
 namespace AppKit.Avalonia.Platform;
 
@@ -32,6 +34,54 @@ public static class SessionEnd
                 (isWindows && !isProgrammatic) || (isMacOS && macQuitIsSessionEnd()),
             _ => false,
         };
+
+    /// <summary>
+    /// Pumps the UI dispatcher until <paramref name="work"/> completes during OS session termination,
+    /// returning immediately when <paramref name="work"/> is already complete. Faults are observed
+    /// and logged (when <paramref name="logger"/> is supplied) without rethrowing into session end.
+    /// </summary>
+    public static void RunUntilDone(Task work, IAppLogger? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        if (work.IsCompleted)
+        {
+            ObserveFault(work, logger);
+            return;
+        }
+
+        try
+        {
+            var frame = new DispatcherFrame();
+            work.ContinueWith(
+                completed =>
+                {
+                    try
+                    {
+                        ObserveFault(completed, logger);
+                    }
+                    finally
+                    {
+                        // Post at Send priority so the UI dispatcher exits PushFrame reliably even
+                        // when work finishes on a background thread.
+                        Dispatcher.UIThread.Post(() => frame.Continue = false, DispatcherPriority.Send);
+                    }
+                },
+                TaskScheduler.Default);
+            Dispatcher.UIThread.PushFrame(frame);
+        }
+        catch (Exception ex)
+        {
+            logger?.Error("session.end_wait_failed", "Could not wait for quit work as the session ended.", error: ex);
+        }
+    }
+
+    private static void ObserveFault(Task task, IAppLogger? logger)
+    {
+        if (task.IsFaulted && task.Exception is { } ex)
+        {
+            logger?.Error("session.end_work_failed", "Quit work failed as the session ended.", error: ex.Flatten());
+        }
+    }
 
     internal static bool QuitEventCarriesReason(IntPtr quitEvent)
     {

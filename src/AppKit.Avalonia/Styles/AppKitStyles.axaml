@@ -57,6 +57,7 @@
           <SolidColorBrush x:Key="AppKitSecondaryTextBrush" Color="#525866" />
           <SolidColorBrush x:Key="AppKitKeycapBorderBrush" Color="#33000000" />
           <SolidColorBrush x:Key="AppKitKeycapBackgroundBrush" Color="#0D000000" />
+          <BoxShadows x:Key="AppKitListBoxFocusRingShadow">inset 0 0 0 2 #1D4ED8</BoxShadows>
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Dark">
@@ -83,6 +84,7 @@
           <SolidColorBrush x:Key="AppKitSecondaryTextBrush" Color="#A6B0BD" />
           <SolidColorBrush x:Key="AppKitKeycapBorderBrush" Color="#3DFFFFFF" />
           <SolidColorBrush x:Key="AppKitKeycapBackgroundBrush" Color="#14FFFFFF" />
+          <BoxShadows x:Key="AppKitListBoxFocusRingShadow">inset 0 0 0 2 #60A5FA</BoxShadows>
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>
@@ -217,10 +219,18 @@
     <Setter Property="Foreground" Value="{DynamicResource AppKitSecondaryTextBrush}" />
   </Style>
 
-  <!-- Desktop-density ListBoxItem spacing (tightens FluentTheme's touch-oriented 12,9,12,12 padding to ~30px rows matching Mantine/Qt). -->
+  <!-- Desktop-density ListBoxItem spacing (tightens FluentTheme's touch-oriented 12,9,12,12 padding to ~30px rows matching Mantine/Qt),
+       plus an inset :focus ring because Avalonia ListBox arrow navigation focuses items with NavigationMethod.Unspecified,
+       which sets :focus without :focus-visible and drops FluentTheme's FocusAdorner. Override AppKitListBoxFocusRingShadow
+       in Light/Dark ThemeDictionaries to match an app's brand accent. -->
   <Style Selector="ListBoxItem">
     <Setter Property="Padding" Value="10,6" />
     <Setter Property="MinHeight" Value="28" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+  </Style>
+  <Style Selector="ListBoxItem:focus /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BoxShadow" Value="{DynamicResource AppKitListBoxFocusRingShadow}" />
   </Style>
 
   <!-- Keep 20x20 CheckBox boxes crisp rather than inheriting ControlCornerRadius (6px). -->
